@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "./args.ts";
+import { runExport } from "./commands/export.ts";
+import { runHook } from "./commands/hook.ts";
+import { runImport } from "./commands/import.ts";
+import { runList } from "./commands/list.ts";
+import { runServe } from "./commands/serve.ts";
+import { runStats } from "./commands/stats.ts";
+import { CliError } from "./errors.ts";
+import { defaultIo } from "./io.ts";
+import type { CliIo } from "./io.ts";
+
+export const VERSION = "0.1.0";
+
+export function helpText(): string {
+  return `agenttrace ${VERSION} - the flight recorder for AI coding agents
+
+Usage: agenttrace <command> [options]
+
+Commands:
+  import <file.jsonl | ->   Normalize and store an agent log
+  hook                      Read one JSON event from stdin (for agent hooks)
+  serve                     Start the API and the built UI
+  export <session-id>       Export a session as JSON or Markdown
+  list                      List stored sessions
+  stats                     Show local totals
+  help                      Show this help
+
+Common options:
+  --db <path>       SQLite file (default: ~/.agenttrace/agenttrace.db or $AGENTTRACE_DB)
+  --server <url>    Send or read through a running agenttrace server instead
+  --source <fmt>    auto | opencode | claude-code | generic | hook | canonical
+  --json            Machine-readable output
+  --dry-run         Parse and redact without writing (import)
+  --strict          Hook exits non-zero on bad input
+  -h, --help        Show help
+  -v, --version     Show version
+
+Examples:
+  agenttrace import ~/.claude/projects/demo.jsonl
+  cat event.json | agenttrace hook
+  agenttrace serve --port 4318
+  agenttrace export ses_123 --format markdown --out session.md
+`;
+}
+
+export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<number> {
+  const parsed = parseArgs(argv);
+
+  if (parsed.flags.version) {
+    io.stdout(`agenttrace ${VERSION}`);
+    return 0;
+  }
+  if (parsed.flags.help || parsed.command === undefined || parsed.command === "help") {
+    io.stdout(helpText());
+    return 0;
+  }
+
+  try {
+    switch (parsed.command) {
+      case "import":
+        return await runImport(parsed.positionals, parsed.flags, io);
+      case "hook":
+        return await runHook(parsed.flags, io);
+      case "serve":
+        return await runServe(parsed.flags, io);
+      case "export":
+        return await runExport(parsed.positionals, parsed.flags, io);
+      case "list":
+      case "sessions":
+        return runList(parsed.flags, io);
+      case "stats":
+        return runStats(parsed.flags, io);
+      default:
+        io.stderr(`agenttrace: unknown command "${parsed.command}"`);
+        io.stderr("run `agenttrace help` for usage");
+        return 1;
+    }
+  } catch (error) {
+    if (error instanceof CliError) {
+      io.stderr(`agenttrace: ${error.message}`);
+      return error.exitCode;
+    }
+    io.stderr(`agenttrace: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
+function sameFile(a: string, b: string): boolean {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return resolve(a) === resolve(b);
+  }
+}
+
+const entry = process.argv[1];
+if (entry && sameFile(entry, fileURLToPath(import.meta.url))) {
+  process.exitCode = await runCli(process.argv.slice(2));
+}

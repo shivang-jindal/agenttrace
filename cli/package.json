@@ -1,0 +1,23 @@
+{
+  "name": "@agenttrace/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The `agenttrace` command: import, hook, serve and export.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "agenttrace": "./src/index.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "node src/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@agenttrace/server": "*",
+    "@agenttrace/shared": "*"
+  }
+}

@@ -1,0 +1,128 @@
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.ts";
+import { openDatabase } from "../src/db.ts";
+import type { Db } from "../src/db.ts";
+import { sampleSession } from "./helpers.ts";
+
+describe("HTTP API", () => {
+  let db!: Db;
+  let server!: Server;
+  let base!: string;
+
+  beforeAll(async () => {
+    db = openDatabase(":memory:");
+    const app = createApp({ db });
+    server = app.listen(0);
+    await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+    const address = server.address() as AddressInfo;
+    base = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    db.close();
+  });
+
+  it("reports health", async () => {
+    const response = await fetch(`${base}/api/health`);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { ok: boolean; schemaVersion: number; frontend: string };
+    expect(body).toMatchObject({ ok: true, schemaVersion: 1, frontend: "not-built" });
+  });
+
+  it("ingests events over HTTP", async () => {
+    const response = await fetch(`${base}/api/ingest`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ events: sampleSession("ses_api") }),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { ingested: number; sessions: string[] };
+    expect(body.ingested).toBe(7);
+    expect(body.sessions).toEqual(["ses_api"]);
+  });
+
+  it("lists and returns session detail", async () => {
+    const list = (await (await fetch(`${base}/api/sessions`)).json()) as { total: number; items: Array<{ id: string }> };
+    expect(list.total).toBe(1);
+    expect(list.items[0]?.id).toBe("ses_api");
+
+    const detail = (await (await fetch(`${base}/api/sessions/ses_api`)).json()) as {
+      session: { title: string };
+      aggregates: { tools: unknown[] };
+    };
+    expect(detail.session.title).toBe("Demo session");
+    expect(detail.aggregates.tools).toHaveLength(1);
+  });
+
+  it("serves nested events, spans, files and aggregates", async () => {
+    const events = (await (await fetch(`${base}/api/sessions/ses_api/events?type=prompt`)).json()) as { total: number };
+    expect(events.total).toBe(1);
+
+    const spans = (await (await fetch(`${base}/api/sessions/ses_api/spans`)).json()) as { items: unknown[] };
+    expect(spans.items).toHaveLength(1);
+
+    const files = (await (await fetch(`${base}/api/sessions/ses_api/files`)).json()) as { items: Array<{ path: string }> };
+    expect(files.items[0]?.path).toBe("src/a.ts");
+
+    const aggregates = (await (await fetch(`${base}/api/sessions/ses_api/aggregates`)).json()) as {
+      tokens: { input: number };
+      files: { additions: number };
+    };
+    expect(aggregates.tokens.input).toBe(1000);
+    expect(aggregates.files.additions).toBe(1);
+  });
+
+  it("exports JSON and Markdown as downloads", async () => {
+    const json = await fetch(`${base}/api/sessions/ses_api/export?format=json`);
+    expect(json.headers.get("content-disposition")).toContain("attachment;");
+    expect((await json.json()) as { session: { id: string } }).toMatchObject({ session: { id: "ses_api" } });
+
+    const markdown = await fetch(`${base}/api/sessions/ses_api/export?format=markdown`);
+    expect(markdown.headers.get("content-type")).toContain("text/markdown");
+    expect(await markdown.text()).toContain("# Demo session");
+  });
+
+  it("searches and reports stats", async () => {
+    const search = (await (await fetch(`${base}/api/search?q=failing`)).json()) as { total: number };
+    expect(search.total).toBe(1);
+    const stats = (await (await fetch(`${base}/api/stats`)).json()) as { sessions: number; events: number };
+    expect(stats).toMatchObject({ sessions: 1, events: 7 });
+  });
+
+  it("returns structured errors", async () => {
+    const missing = await fetch(`${base}/api/sessions/nope`);
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as { error: { code: string } }).error.code).toBe("session_not_found");
+
+    const badQuery = await fetch(`${base}/api/sessions?limit=0`);
+    expect(badQuery.status).toBe(400);
+
+    const noQuery = await fetch(`${base}/api/search`);
+    expect(noQuery.status).toBe(400);
+
+    const noRoute = await fetch(`${base}/api/does-not-exist`);
+    expect(noRoute.status).toBe(404);
+
+    const badJson = await fetch(`${base}/api/ingest`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{oops",
+    });
+    expect(badJson.status).toBe(400);
+    expect(((await badJson.json()) as { error: { code: string } }).error.code).toBe("invalid_json");
+  });
+
+  it("serves a landing page when the UI is not built", async () => {
+    const response = await fetch(base);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("AgentTrace API is running");
+  });
+
+  it("deletes a session", async () => {
+    expect((await fetch(`${base}/api/sessions/ses_api`, { method: "DELETE" })).status).toBe(204);
+    expect((await fetch(`${base}/api/sessions/ses_api`)).status).toBe(404);
+  });
+});

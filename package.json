@@ -1,0 +1,33 @@
+{
+  "name": "agenttrace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The flight recorder for AI coding agents - local-first, replayable, zero cloud.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "npm run build -w @agenttrace/client",
+    "cli": "node cli/src/index.ts",
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "npm run dev -w @agenttrace/server",
+    "dev:ui": "npm run dev -w @agenttrace/client",
+    "serve": "node cli/src/index.ts serve",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0"
+  }
+}

@@ -1,0 +1,222 @@
+# AgentTrace
+
+**The flight recorder for AI coding agents - local-first, replayable, zero cloud.**
+
+[![CI](https://github.com/shivang-jindal/agenttrace/actions/workflows/ci.yml/badge.svg)](https://github.com/shivang-jindal/agenttrace/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+AgentTrace ingests the messy JSONL that coding agents emit, normalizes it into one typed event schema, redacts secrets, and stores it in SQLite. A local Express API and React UI let you replay a session: tool-call waterfall, token and cost panels, file diffs, and a raw event inspector.
+
+It is a single-developer tool that runs entirely on your machine. No account, no telemetry, no cloud database.
+
+## Features
+
+- **Heterogeneous ingestion** - Claude Code JSONL, OpenCode-style event streams, agent hook payloads, and generic/canonical JSONL, normalized into schema v1 events: `session.start`, `session.end`, `prompt`, `tool.call`, `tool.result`, `file.edit`, `token.usage`, `error`.
+- **Redaction before storage** - provider API keys, GitHub/Slack/Google/AWS tokens, JWTs, bearer tokens, private-key blocks, URL credentials, `*_TOKEN=` style assignments, and email addresses are replaced with typed markers. Counts are stored per event and per session.
+- **SQLite by default** - the server uses Node 24's built-in `node:sqlite` (`DatabaseSync`), with versioned migrations, WAL mode, foreign keys, and per-session sequence numbers. No native SQLite dependency.
+- **Session analytics** - token totals, list-price cost estimates, tool durations (count, total, average, max, errors), file-change totals, and event-type counts.
+- **Replay UI** - filterable session list, tool waterfall with durations and status, token/cost panel, expandable diff viewer, event inspector, JSON/Markdown export buttons, dark and light themes, keyboard-accessible tabs, and responsive layout.
+- **CLI for everything** - `import`, `hook`, `serve`, `export`, `list`, and `stats`, with `--db`, `--server`, `--json`, `--dry-run` and `--strict` where they make sense.
+- **Real exports** - session JSON bundles and human-readable Markdown with summary tables, tool stats, diffs, and the full timeline.
+- **Tested** - 113 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Agents
+    OC[OpenCode event stream]
+    CC[Claude Code JSONL]
+    HK[Hook payload on stdin]
+    GEN[Generic / canonical JSONL]
+  end
+
+  subgraph CLI["cli · agenttrace"]
+    DETECT[Format detection]
+    NORM[Normalize · schema v1]
+    REDACT[Redaction rules]
+  end
+
+  subgraph Server["server · Express 5"]
+    ING[Ingest service]
+    API[REST API]
+    DB[(SQLite · node:sqlite)]
+  end
+
+  subgraph Shared["shared"]
+    TYPES[Event types + validators]
+    RENDER[Views · Markdown export]
+    UTIL[Diff · pricing · formatting]
+  end
+
+  UI["client · React + Vite"]
+  EXPORT[JSON / Markdown export]
+
+  OC --> DETECT
+  CC --> DETECT
+  HK --> DETECT
+  GEN --> DETECT
+  DETECT --> NORM --> REDACT --> ING --> DB
+  REDACT --> EXPORT
+  DB --> API --> UI
+  API --> EXPORT
+  TYPES -.-> NORM
+  TYPES -.-> ING
+  RENDER -.-> API
+  UTIL -.-> ING
+```
+
+- `shared/` is the pure domain layer: event types, a dependency-free validator, redaction rules, line diff, pricing estimates, view types, export renderers, and log adapters. No runtime dependencies.
+- `server/` owns storage and HTTP: Express 5 routes, `node:sqlite` migrations, ingest/redaction, aggregates, search, and exports.
+- `client/` is React 19 + Vite 7 with plain CSS design tokens. No Tailwind, no external fonts.
+- `cli/` is the `agenttrace` command, written in TypeScript and executed by Node's native type stripping.
+
+See [docs/architecture.md](docs/architecture.md) for the data flow, schema, and extension points.
+
+## Quickstart
+
+Requirements: **Node.js 24+** and npm 11+ (Node 24 provides `node:sqlite` and native TypeScript type stripping).
+
+```bash
+git clone https://github.com/shivang-jindal/agenttrace.git
+cd agenttrace
+npm install
+npm run build
+
+npx agenttrace import examples/demo-session.jsonl
+npx agenttrace serve
+# open http://127.0.0.1:4318
+```
+
+`import` prints how many events were stored, across how many sessions, and how many values were redacted. `serve` boots the API and the built UI from `client/dist`.
+
+For development with hot reload:
+
+```bash
+npm run dev   # Express on :4318, Vite on :5173 (proxying /api)
+```
+
+## CLI
+
+```text
+agenttrace <command> [options]
+
+import <file.jsonl | ->   Normalize and store an agent log
+hook                      Read one JSON event from stdin (for agent hooks)
+serve                     Start the API and the built UI
+export <session-id>       Export a session as JSON or Markdown
+list                      List stored sessions
+stats                     Show local totals
+help                      Show help
+```
+
+Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--json`, `--dry-run`, `--strict`.
+
+```bash
+# Import a Claude Code transcript and redact before writing
+npx agenttrace import ~/.claude/projects/demo.jsonl
+
+# Record a hook payload; never writes to stdout, never breaks the agent by default
+cat event.json | npx agenttrace hook
+
+# Export one session
+npx agenttrace export ses_abc123 --format markdown --out session.md
+
+# Inspect
+npx agenttrace list --source claude-code
+npx agenttrace stats
+```
+
+The hook command exits `0` on bad input unless `--strict` is passed, so a malformed log cannot break the agent that invoked it. It writes status to stderr only.
+
+## HTTP API
+
+The server binds to `127.0.0.1:4318` by default. All responses are JSON unless noted.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Version, schema version, UI build status |
+| `GET` | `/api/sessions` | List/filter sessions (`q`, `source`, `status`, `from`, `to`, `sort`, `limit`, `offset`) |
+| `GET` | `/api/sessions/:id` | Session summary plus aggregates |
+| `DELETE` | `/api/sessions/:id` | Delete a session and cascade its events |
+| `GET` | `/api/sessions/:id/events` | Event timeline (`type`, `actor`, `q`, `limit`, `offset`) |
+| `GET` | `/api/sessions/:id/spans` | Tool-call spans with durations and status |
+| `GET` | `/api/sessions/:id/files` | File changes with patches |
+| `GET` | `/api/sessions/:id/aggregates` | Tokens, cost estimate, tools, files, counts |
+| `GET` | `/api/sessions/:id/export?format=json\|markdown` | Downloadable export |
+| `GET` | `/api/search?q=...` | Search event payloads and session titles |
+| `GET` | `/api/stats` | Local totals, sources, top tools |
+| `POST` | `/api/ingest` | Ingest `{ "events": [...] }` (or a bare array) |
+
+`POST /api/ingest` validates and redacts again server-side, even if the caller already did.
+
+## Data model
+
+SQLite schema, two migrations:
+
+- `schema_migrations` - applied migration versions.
+- `sessions` - one row per agent run: title, source, model, cwd, status, start/end time, event count, token counters, cost estimate, redaction count, file count, tool-call count.
+- `events` - canonical schema v1 events, one JSON payload each, with a per-session `seq`, redaction count, and indexes for timeline/search.
+- `spans` - tool calls projected from `tool.call`/`tool.result` pairs: status, start/end, duration, input, output, error.
+- `file_changes` - file edits projected from `file.edit`: path, change kind, additions/deletions, unified diff patch.
+
+The canonical event schema version (`SCHEMA_VERSION = 1`) is separate from the database migration version. Sequence numbers are assigned by the database on ingest, so re-importing a log can never overwrite an existing event. Duplicate event IDs are skipped.
+
+## Privacy
+
+AgentTrace is local-first by design:
+
+- Data is written to `~/.agenttrace/agenttrace.db` (or the path you pass with `--db`). Nothing is uploaded.
+- There is no telemetry, analytics, account system, or cloud sync.
+- The only network surface is the local HTTP server you start explicitly with `serve`/`startServer`; it binds to `127.0.0.1` by default.
+- Redaction runs before persistence in the CLI and again in the API ingest path. Redaction counts are shown in the CLI output, the API, and the session UI.
+- Exports are plain files written where you ask. Treat the SQLite database and exports as sensitive: they contain your prompts, tool output, file paths, and any secret that redaction did not catch.
+
+Redaction is **pattern-based and best-effort**, not a guarantee. See the limits below.
+
+## Limits
+
+- **No authentication.** The API is meant for localhost. Do not expose it on a public interface; if you bind it elsewhere, put your own auth/reverse proxy in front.
+- **Redaction is heuristic.** Novel key formats, binary/blob payloads, secrets split across lines, or a secret embedded in an unusual encoding can survive. Review your database before sharing it.
+- **Adapters follow moving targets.** Agent log formats change. Unknown records are skipped with warnings rather than guessed at; OpenCode streaming updates are coalesced, so the timeline is normalized rather than byte-identical to the source.
+- **Cost is an estimate.** It uses a small public list-price table by model family, not your contract or invoice. Cache accounting is approximate; reasoning tokens are treated as a subset of output.
+- **Text is capped.** Prompt and tool text are truncated at 20k characters per field by the adapters; tool output can be large, and there is no blob store.
+- **UI is not virtualized.** The timeline loads up to 500 events and the event tab up to 200 per request. Very large sessions stay responsive but are paged, not fully virtualized.
+- **Single writer.** SQLite in WAL mode is excellent for one developer on one machine; it is not a multi-tenant service.
+- **No cloud/team features.** No sync, sharing, hosted replay, or OpenTelemetry export yet.
+- **Node 24 required.** `node:sqlite` and native TS execution are the reasons; older Node versions are not supported.
+- **Windows Application Control.** On locked-down machines, Rollup's native binary may be blocked; see [CONTRIBUTING.md](CONTRIBUTING.md) for the wasm workaround. Never commit `node_modules`.
+
+## Development
+
+```bash
+npm install
+npm run typecheck   # all four packages
+npm test            # shared 44, server 31, client 17, cli 21
+npm run build       # production UI into client/dist
+npm run dev         # API + Vite dev server
+```
+
+Server and CLI run TypeScript directly with Node's type stripping, so those packages use explicit `.ts` import extensions and avoid unsupported syntax (enums, parameter properties, namespaces). Client code is bundled by Vite.
+
+## Project layout
+
+```text
+agenttrace/
+├─ shared/      domain types, validators, redaction, diff, pricing, adapters
+├─ server/      Express API, SQLite storage, migrations, aggregates, exports
+├─ client/      React + Vite UI, design tokens, component tests
+├─ cli/         the agenttrace command
+├─ examples/    demo-session.jsonl
+├─ docs/        architecture notes
+├─ scripts/     development runner
+└─ .github/     CI workflow
+```
+
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security problems privately per [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © 2026 AgentTrace contributors
