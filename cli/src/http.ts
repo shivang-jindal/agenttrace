@@ -26,3 +26,12 @@ export async function fetchText(url: URL): Promise<string> {
   }
   return response.text();
 }
+
+export async function fetchJson<T>(url: URL): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`request failed (${response.status}): ${text.slice(0, 300)}`);
+  }
+  return (await response.json()) as T;
+}
