@@ -8,5 +8,6 @@ export * from "./pricing.ts";
 export * from "./format.ts";
 export * from "./views.ts";
 export * from "./compare.ts";
+export * from "./share.ts";
 export * from "./render.ts";
 export * from "./adapters/index.ts";

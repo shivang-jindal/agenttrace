@@ -93,6 +93,6 @@ export function getStats(signal?: AbortSignal): Promise<StatsView> {
   return request("/api/stats", signal);
 }
 
-export function exportUrl(id: string, format: "json" | "markdown"): string {
+export function exportUrl(id: string, format: "json" | "markdown" | "html"): string {
   return `${BASE}/api/sessions/${encodeURIComponent(id)}/export?format=${format}`;
 }

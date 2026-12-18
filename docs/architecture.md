@@ -97,7 +97,7 @@ Invariants:
 { "error": { "code": "session_not_found", "message": "Session ses_x was not found" } }
 ```
 
-The server also serves `client/dist` when it exists, with an SPA fallback for non-API GETs, and a small landing page otherwise. CORS is permissive because the service is local-only; see the security policy.
+The server also serves `client/dist` when it exists, with an SPA fallback for non-API GETs, and a small landing page otherwise. CORS is permissive because the service is local-only; see the security policy. Session exports are rendered in `shared` as JSON, Markdown or a standalone HTML page, and served as attachments.
 
 ## UI data flow
 

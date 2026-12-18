@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { buildExportBundle, openDatabase } from "@agenttrace/server";
-import { renderSessionJson, renderSessionMarkdown } from "@agenttrace/shared";
+import { renderSessionHtml, renderSessionJson, renderSessionMarkdown } from "@agenttrace/shared";
+import type { ShareOptions } from "@agenttrace/shared";
 import type { Flags } from "../args.ts";
 import { flagString } from "../args.ts";
 import { resolveDbPath } from "../config.ts";
@@ -8,43 +9,64 @@ import { CliError } from "../errors.ts";
 import { fetchText, joinUrl } from "../http.ts";
 import type { CliIo } from "../io.ts";
 
+export type ExportFormat = "json" | "markdown" | "html";
+
 export interface ExportOptions {
   sessionId: string;
   dbPath: string;
-  format: "json" | "markdown";
+  format: ExportFormat;
   server?: string;
+  /** Trim what the HTML export shows. Content is already redacted at ingest. */
+  share?: ShareOptions;
 }
 
 export async function exportSessionContent(options: ExportOptions): Promise<string> {
   if (options.server) {
     const url = joinUrl(options.server, `/api/sessions/${encodeURIComponent(options.sessionId)}/export`);
     url.searchParams.set("format", options.format);
+    if (options.format === "html" && options.share) {
+      const { includePrompts, includeToolDetails, includePatches } = options.share;
+      if (includePrompts !== undefined) url.searchParams.set("prompts", String(includePrompts));
+      if (includeToolDetails !== undefined) url.searchParams.set("toolDetails", String(includeToolDetails));
+      if (includePatches !== undefined) url.searchParams.set("patches", String(includePatches));
+    }
     return fetchText(url);
   }
   const db = openDatabase(options.dbPath);
   try {
     const bundle = buildExportBundle(db, options.sessionId);
     if (!bundle) throw new CliError(`session ${options.sessionId} was not found in ${options.dbPath}`);
-    return options.format === "json" ? renderSessionJson(bundle) : renderSessionMarkdown(bundle);
+    if (options.format === "json") return renderSessionJson(bundle);
+    if (options.format === "markdown") return renderSessionMarkdown(bundle);
+    return renderSessionHtml(bundle, options.share);
   } finally {
     db.close();
   }
 }
 
+function parseFormat(raw: string | undefined): ExportFormat {
+  if (raw === undefined) return "markdown";
+  if (raw === "json" || raw === "markdown" || raw === "html") return raw;
+  throw new CliError("--format must be json, markdown or html");
+}
+
 export async function runExport(positionals: string[], flags: Flags, io: CliIo): Promise<number> {
   const sessionId = positionals[0];
   if (!sessionId) {
-    throw new CliError("usage: agenttrace export <session-id> [--format json|markdown] [--out file] [--db path] [--server url]");
-  }
-  const rawFormat = flagString(flags, "format") ?? "markdown";
-  if (rawFormat !== "json" && rawFormat !== "markdown") {
-    throw new CliError("--format must be json or markdown");
+    throw new CliError(
+      "usage: agenttrace export <session-id> [--format json|markdown|html] [--out file] [--db path] [--server url] [--no-prompts] [--no-tool-details] [--no-patches]",
+    );
   }
   const content = await exportSessionContent({
     sessionId,
     dbPath: resolveDbPath(flags),
-    format: rawFormat,
+    format: parseFormat(flagString(flags, "format")),
     server: flagString(flags, "server"),
+    share: {
+      includePrompts: flags["no-prompts"] !== true,
+      includeToolDetails: flags["no-tool-details"] !== true,
+      includePatches: flags["no-patches"] !== true,
+    },
   });
   const out = flagString(flags, "out");
   if (out) {

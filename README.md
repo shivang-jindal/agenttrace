@@ -19,8 +19,8 @@ It is a single-developer tool that runs entirely on your machine. No account, no
 - **Pricing overrides** - correct a model's list price without editing the source: `--pricing pricing.json` (or `$AGENTTRACE_PRICING`) adds rules that are matched before the built-in table, and `agenttrace pricing` shows the effective table or resolves one model.
 - **Replay UI** - filterable session list, tool waterfall with durations and status, a Tools tab that ranks the slowest calls and filters by tool/status, token/cost panel, redaction report, expandable diff viewer with a path filter, event inspector, global search across sessions, JSON/Markdown export buttons, dark and light themes, keyboard-accessible tabs, and responsive layout.
 - **CLI for everything** - `import`, `hook`, `serve`, `export`, `list`, and `stats`, with `--db`, `--server`, `--json`, `--dry-run` and `--strict` where they make sense.
-- **Real exports** - session JSON bundles and human-readable Markdown with summary tables, token and redaction tables, tool stats, diffs, and the full timeline.
-- **Tested** - 153 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
+- **Real exports** - session JSON bundles, human-readable Markdown with summary tables, token and redaction tables, tool stats, diffs, and the full timeline, and a self-contained HTML page for sharing (inline styles, no scripts, no external requests) with `--no-prompts`, `--no-tool-details` and `--no-patches` to trim what it shows.
+- **Tested** - 176 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
 
 ## Architecture
 
@@ -106,7 +106,7 @@ agenttrace <command> [options]
 import <file.jsonl | ->   Normalize and store an agent log
 hook                      Read one JSON event from stdin (for agent hooks)
 serve                     Start the API and the built UI
-export <session-id>       Export a session as JSON or Markdown
+export <session-id>       Export a session as JSON, Markdown or HTML
 diff <a> <b>              Compare two sessions: tokens, cost, tools, files
 list                      List stored sessions
 pricing                   Show effective model prices, or resolve one with --model
@@ -173,6 +173,21 @@ duration, cost), every token kind, per-tool calls and time, and files grouped
 into touched-by-both, only-in-A and only-in-B. `--server` reads the two sessions
 from a running API instead of the local database.
 
+### Share a session
+
+`export --format html` writes one standalone page you can open from disk, send
+to a teammate or archive: inline CSS, no scripts, no external requests, and a
+light theme when the reader's system prefers one. Everything shown was already
+redacted at ingest; the flags below only trim what is displayed.
+
+```bash
+npx agenttrace export ses_123 --format html --out session.html
+npx agenttrace export ses_123 --format html --no-prompts --no-tool-details --no-patches --out minimal.html
+```
+
+The same page is served by the API: `GET /api/sessions/:id/export?format=html`
+(optionally `prompts=false`, `toolDetails=false`, `patches=false`).
+
 The hook command exits `0` on bad input unless `--strict` is passed, so a malformed log cannot break the agent that invoked it. It writes status to stderr only.
 
 ## HTTP API
@@ -189,7 +204,7 @@ The server binds to `127.0.0.1:4318` by default. All responses are JSON unless n
 | `GET` | `/api/sessions/:id/spans` | Tool-call spans with durations and status |
 | `GET` | `/api/sessions/:id/files` | File changes with patches |
 | `GET` | `/api/sessions/:id/aggregates` | Tokens, cost estimate, tools, files, redaction rules, counts |
-| `GET` | `/api/sessions/:id/export?format=json\|markdown` | Downloadable export |
+| `GET` | `/api/sessions/:id/export?format=json\|markdown\|html` | Downloadable export |
 | `GET` | `/api/sessions/:id/compare/:otherId` | Compare two sessions (tokens, cost, tools, files) |
 | `GET` | `/api/search?q=...` | Search event payloads and session titles |
 | `GET` | `/api/stats` | Local totals, sources, top tools |
@@ -239,7 +254,7 @@ Redaction is **pattern-based and best-effort**, not a guarantee. See the limits 
 ```bash
 npm install
 npm run typecheck   # all four packages
-npm test            # shared 51, server 34, client 45, cli 23
+npm test            # shared 64, server 37, client 45, cli 30
 npm run build       # production UI into client/dist
 npm run dev         # API + Vite dev server
 ```

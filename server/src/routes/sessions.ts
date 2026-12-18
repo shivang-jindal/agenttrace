@@ -5,12 +5,13 @@ import {
   SESSION_STATUSES,
   SOURCES,
   compareSessions,
+  renderSessionHtml,
   renderSessionJson,
   renderSessionMarkdown,
 } from "@agenttrace/shared";
 import type { SessionDetail } from "@agenttrace/shared";
 import type { Db } from "../db.ts";
-import { ApiError, param, queryEnum, queryInt, queryString } from "../http.ts";
+import { ApiError, param, queryBool, queryEnum, queryInt, queryString } from "../http.ts";
 import { getAggregates } from "../storage/aggregates.ts";
 import { buildComparisonInput } from "../storage/comparison.ts";
 import { buildExportBundle } from "../storage/export.ts";
@@ -104,13 +105,23 @@ export function sessionsRouter(db: Db): Router {
 
   router.get("/:id/export", (req, res) => {
     const id = param(req, "id");
-    const format = queryEnum(req.query.format, ["json", "markdown"] as const, "format") ?? "json";
+    const format = queryEnum(req.query.format, ["json", "markdown", "html"] as const, "format") ?? "json";
     const bundle = buildExportBundle(db, id);
     if (!bundle) throw new ApiError(404, "session_not_found", `Session ${id} was not found`);
-    const extension = format === "json" ? "json" : "md";
-    const contentType = format === "json" ? "application/json" : "text/markdown";
+    const extension = format === "json" ? "json" : format === "markdown" ? "md" : "html";
+    const contentType = format === "json" ? "application/json" : format === "markdown" ? "text/markdown" : "text/html";
+    const body =
+      format === "json"
+        ? renderSessionJson(bundle)
+        : format === "markdown"
+          ? renderSessionMarkdown(bundle)
+          : renderSessionHtml(bundle, {
+              includePrompts: queryBool(req.query.prompts, "prompts"),
+              includeToolDetails: queryBool(req.query.toolDetails, "toolDetails"),
+              includePatches: queryBool(req.query.patches, "patches"),
+            });
     res.setHeader("Content-Disposition", `attachment; filename="${slug(bundle.session.title)}-${id.slice(0, 8)}.${extension}"`);
-    res.type(contentType).send(format === "json" ? renderSessionJson(bundle) : renderSessionMarkdown(bundle));
+    res.type(contentType).send(body);
   });
 
   router.get("/:id/compare/:otherId", (req, res) => {

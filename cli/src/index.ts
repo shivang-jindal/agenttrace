@@ -26,7 +26,7 @@ Commands:
   import <file.jsonl | ->   Normalize and store an agent log
   hook                      Read one JSON event from stdin (for agent hooks)
   serve                     Start the API and the built UI
-  export <session-id>       Export a session as JSON or Markdown
+  export <session-id>       Export a session as JSON, Markdown or HTML
   diff <a> <b>              Compare two sessions: tokens, cost, tools, files
   list                      List stored sessions
   pricing                   Show effective model prices (--model to resolve one)

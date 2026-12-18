@@ -9,6 +9,9 @@ export function ExportButtons({ sessionId }: { sessionId: string }) {
       <a className="btn btn-secondary" href={exportUrl(sessionId, "markdown")} download={`${sessionId}.md`}>
         Export Markdown
       </a>
+      <a className="btn btn-secondary" href={exportUrl(sessionId, "html")} download={`${sessionId}.html`}>
+        Export HTML
+      </a>
     </div>
   );
 }

@@ -18,7 +18,7 @@ describe("export command", () => {
     return temp;
   }
 
-  it("exports Markdown and JSON", async () => {
+  it("exports Markdown, JSON and HTML", async () => {
     const { dbPath } = await seeded();
     const markdown = await exportSessionContent({ sessionId: "ses_cli", dbPath, format: "markdown" });
     expect(markdown).toContain("# ");
@@ -27,6 +27,17 @@ describe("export command", () => {
 
     const json = await exportSessionContent({ sessionId: "ses_cli", dbPath, format: "json" });
     expect((JSON.parse(json) as { session: { id: string } }).session.id).toBe("ses_cli");
+
+    const html = await exportSessionContent({
+      sessionId: "ses_cli",
+      dbPath,
+      format: "html",
+      share: { includePrompts: false },
+    });
+    expect(html).toContain("<!doctype html>");
+    expect(html).toContain("<title>demo · AgentTrace</title>");
+    expect(html).toContain("prompt (text omitted from this export)");
+    expect(html).not.toContain("contact me at");
   });
 
   it("fails clearly for an unknown session", async () => {
@@ -44,6 +55,6 @@ describe("export command", () => {
     expect((JSON.parse(readFileSync(out, "utf8")) as { session: { id: string } }).session.id).toBe("ses_cli");
 
     const badIo = fakeIo();
-    await expect(runExport(["ses_cli"], { db: dbPath, format: "xml" }, badIo)).rejects.toThrow("json or markdown");
+    await expect(runExport(["ses_cli"], { db: dbPath, format: "xml" }, badIo)).rejects.toThrow("json, markdown or html");
   });
 });

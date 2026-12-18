@@ -10,7 +10,20 @@ export interface ParsedArgs {
 }
 
 /** Flags that never consume the next argument. */
-const BOOLEAN_FLAGS = new Set(["json", "quiet", "strict", "help", "version", "dry-run", "force", "no-color", "open"]);
+const BOOLEAN_FLAGS = new Set([
+  "json",
+  "quiet",
+  "strict",
+  "help",
+  "version",
+  "dry-run",
+  "force",
+  "no-color",
+  "no-prompts",
+  "no-tool-details",
+  "no-patches",
+  "open",
+]);
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const flags: Flags = {};

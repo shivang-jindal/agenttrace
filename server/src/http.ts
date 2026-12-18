@@ -52,6 +52,14 @@ export function queryEnum<T extends string>(value: unknown, allowed: readonly T[
   return raw as T;
 }
 
+export function queryBool(value: unknown, name: string): boolean | undefined {
+  const raw = queryString(value);
+  if (raw === undefined) return undefined;
+  if (raw === "true" || raw === "1") return true;
+  if (raw === "false" || raw === "0") return false;
+  throw new ApiError(400, "invalid_query", `${name} must be true or false`);
+}
+
 export function errorHandler(error: unknown, _req: Request, res: Response, _next: NextFunction): void {
   if (error instanceof ApiError) {
     res.status(error.status).json({

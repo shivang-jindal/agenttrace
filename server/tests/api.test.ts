@@ -76,7 +76,7 @@ describe("HTTP API", () => {
     expect(aggregates.files.additions).toBe(1);
   });
 
-  it("exports JSON and Markdown as downloads", async () => {
+  it("exports JSON, Markdown and HTML as downloads", async () => {
     const json = await fetch(`${base}/api/sessions/ses_api/export?format=json`);
     expect(json.headers.get("content-disposition")).toContain("attachment;");
     expect((await json.json()) as { session: { id: string } }).toMatchObject({ session: { id: "ses_api" } });
@@ -84,6 +84,21 @@ describe("HTTP API", () => {
     const markdown = await fetch(`${base}/api/sessions/ses_api/export?format=markdown`);
     expect(markdown.headers.get("content-type")).toContain("text/markdown");
     expect(await markdown.text()).toContain("# Demo session");
+
+    const html = await fetch(`${base}/api/sessions/ses_api/export?format=html`);
+    expect(html.headers.get("content-type")).toContain("text/html");
+    expect(html.headers.get("content-disposition")).toContain(".html");
+    const htmlText = await html.text();
+    expect(htmlText).toContain("<!doctype html>");
+    expect(htmlText).toContain("Demo session");
+
+    const trimmed = await fetch(`${base}/api/sessions/ses_api/export?format=html&prompts=false&toolDetails=false&patches=false`);
+    const trimmedText = await trimmed.text();
+    expect(trimmedText).toContain("text omitted from this export");
+    expect(trimmedText).not.toContain("@@ -1 +1 @@");
+
+    const badBool = await fetch(`${base}/api/sessions/ses_api/export?format=html&prompts=maybe`);
+    expect(badBool.status).toBe(400);
   });
 
   it("searches and reports stats", async () => {
