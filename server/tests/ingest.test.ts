@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { parsePricingRules } from "@agenttrace/shared";
 import { getAggregates } from "../src/storage/aggregates.ts";
 import { allEvents, listEvents } from "../src/storage/events.ts";
 import { listFileChanges } from "../src/storage/files.ts";
@@ -76,6 +77,14 @@ describe("ingestion", () => {
 
     const aggregates = getAggregates(db, "ses_secret");
     expect(aggregates?.redactions).toEqual(result.redactionRules);
+  });
+
+  it("uses custom pricing rules for cost estimates", () => {
+    db = memoryDb();
+    const pricing = parsePricingRules([{ pattern: "claude-sonnet", label: "Contract", inputPerMTok: 1, outputPerMTok: 2 }]);
+    ingestEvents(db, sampleSession("ses_price"), { pricing });
+    // 1000 input * $1/M + 500 output * $2/M + 200 cache read * $0/M
+    expect(getSession(db, "ses_price")?.costUsd).toBeCloseTo(0.002, 6);
   });
 
   it("keeps redaction details out of events that had none", () => {

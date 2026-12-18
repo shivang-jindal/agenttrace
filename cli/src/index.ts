@@ -7,6 +7,7 @@ import { runExport } from "./commands/export.ts";
 import { runHook } from "./commands/hook.ts";
 import { runImport } from "./commands/import.ts";
 import { runList } from "./commands/list.ts";
+import { runPricing } from "./commands/pricing.ts";
 import { runServe } from "./commands/serve.ts";
 import { runStats } from "./commands/stats.ts";
 import { CliError } from "./errors.ts";
@@ -26,6 +27,7 @@ Commands:
   serve                     Start the API and the built UI
   export <session-id>       Export a session as JSON or Markdown
   list                      List stored sessions
+  pricing                   Show effective model prices (--model to resolve one)
   stats                     Show local totals
   help                      Show this help
 
@@ -33,6 +35,7 @@ Common options:
   --db <path>       SQLite file (default: ~/.agenttrace/agenttrace.db or $AGENTTRACE_DB)
   --server <url>    Send or read through a running agenttrace server instead
   --source <fmt>    auto | opencode | claude-code | generic | hook | canonical
+  --pricing <file>  Extra model price rules (default: $AGENTTRACE_PRICING)
   --json            Machine-readable output
   --dry-run         Parse and redact without writing (import)
   --strict          Hook exits non-zero on bad input
@@ -72,6 +75,8 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
       case "list":
       case "sessions":
         return runList(parsed.flags, io);
+      case "pricing":
+        return runPricing(parsed.flags, io);
       case "stats":
         return runStats(parsed.flags, io);
       default:

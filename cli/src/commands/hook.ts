@@ -1,10 +1,11 @@
 import { normalizeRecords, parseJsonl } from "@agenttrace/shared";
-import type { IngestResult, SourceFormat } from "@agenttrace/shared";
+import type { IngestResult, ModelPrice, SourceFormat } from "@agenttrace/shared";
 import type { Flags } from "../args.ts";
 import { flagBool, flagString } from "../args.ts";
 import { resolveDbPath } from "../config.ts";
 import { formatFromFlag } from "../formats.ts";
 import type { CliIo } from "../io.ts";
+import { resolvePricing } from "../pricing.ts";
 import { persistEvents } from "../store.ts";
 
 export interface HookOptions {
@@ -12,6 +13,7 @@ export interface HookOptions {
   server?: string;
   format?: SourceFormat;
   strict?: boolean;
+  pricing?: ModelPrice[];
 }
 
 export interface HookOutcome {
@@ -35,7 +37,11 @@ export async function hookFromText(text: string, options: HookOptions): Promise<
     if (normalized.events.length === 0) {
       throw new Error(normalized.warnings[0] ?? "no events recognized");
     }
-    const result = await persistEvents(normalized.events, { dbPath: options.dbPath, server: options.server });
+    const result = await persistEvents(normalized.events, {
+      dbPath: options.dbPath,
+      server: options.server,
+      pricing: options.pricing,
+    });
     return { code: 0, result };
   } catch (error) {
     return { code: options.strict ? 1 : 0, error: error instanceof Error ? error.message : String(error) };
@@ -44,11 +50,20 @@ export async function hookFromText(text: string, options: HookOptions): Promise<
 
 export async function runHook(flags: Flags, io: CliIo): Promise<number> {
   const text = await io.readStdin();
+  const strict = flagBool(flags, "strict");
+  let pricing: ModelPrice[] = [];
+  try {
+    pricing = await resolvePricing(flags);
+  } catch (error) {
+    if (strict) throw error;
+    io.stderr(`agenttrace: pricing overrides ignored: ${error instanceof Error ? error.message : String(error)}`);
+  }
   const outcome = await hookFromText(text, {
     dbPath: resolveDbPath(flags),
     server: flagString(flags, "server"),
     format: formatFromFlag(flagString(flags, "source")),
-    strict: flagBool(flags, "strict"),
+    strict,
+    pricing,
   });
   if (outcome.result) {
     if (!flagBool(flags, "quiet")) {

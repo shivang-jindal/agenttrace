@@ -86,7 +86,7 @@ Invariants:
 - Foreign keys are on; deleting a session cascades to events, spans and file changes.
 - `seq` is per session and monotonic; it is the timeline order.
 - Session `started_at` is the minimum event time, `ended_at` the latest recorded end.
-- Token counters are sums of `token.usage` events; `cost_usd` uses an explicit event cost when present, otherwise a list-price estimate.
+- Token counters are sums of `token.usage` events; `cost_usd` uses an explicit event cost when present, otherwise a list-price estimate. Custom rules loaded from `--pricing` / `$AGENTTRACE_PRICING` are matched before the built-in table.
 - File count counts distinct paths, not edit events.
 
 ## HTTP API

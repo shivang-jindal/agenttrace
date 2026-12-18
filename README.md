@@ -15,6 +15,7 @@ It is a single-developer tool that runs entirely on your machine. No account, no
 - **Redaction before storage** - provider API keys, GitHub/Slack/Google/AWS tokens, JWTs, bearer tokens, private-key blocks, URL credentials, `*_TOKEN=` style assignments, and email addresses are replaced with typed markers. Counts and the rules that fired are stored per event and per session, and shown in the UI, the CLI and the Markdown export.
 - **SQLite by default** - the server uses Node 24's built-in `node:sqlite` (`DatabaseSync`), with versioned migrations, WAL mode, foreign keys, and per-session sequence numbers. No native SQLite dependency.
 - **Session analytics** - token totals, list-price cost estimates, tool durations (count, total, average, max, errors), file-change totals, event-type counts, and a per-rule redaction report.
+- **Pricing overrides** - correct a model's list price without editing the source: `--pricing pricing.json` (or `$AGENTTRACE_PRICING`) adds rules that are matched before the built-in table, and `agenttrace pricing` shows the effective table or resolves one model.
 - **Replay UI** - filterable session list, tool waterfall with durations and status, a Tools tab that ranks the slowest calls and filters by tool/status, token/cost panel, redaction report, expandable diff viewer with a path filter, event inspector, global search across sessions, JSON/Markdown export buttons, dark and light themes, keyboard-accessible tabs, and responsive layout.
 - **CLI for everything** - `import`, `hook`, `serve`, `export`, `list`, and `stats`, with `--db`, `--server`, `--json`, `--dry-run` and `--strict` where they make sense.
 - **Real exports** - session JSON bundles and human-readable Markdown with summary tables, token and redaction tables, tool stats, diffs, and the full timeline.
@@ -106,11 +107,12 @@ hook                      Read one JSON event from stdin (for agent hooks)
 serve                     Start the API and the built UI
 export <session-id>       Export a session as JSON or Markdown
 list                      List stored sessions
+pricing                   Show effective model prices, or resolve one with --model
 stats                     Show local totals
 help                      Show help
 ```
 
-Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--json`, `--dry-run`, `--strict`.
+Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--pricing <file>` (extra model price rules; also `$AGENTTRACE_PRICING`), `--json`, `--dry-run`, `--strict`.
 
 ```bash
 # Import a Claude Code transcript and redact before writing
@@ -125,6 +127,33 @@ npx agenttrace export ses_abc123 --format markdown --out session.md
 # Inspect
 npx agenttrace list --source claude-code
 npx agenttrace stats
+```
+
+### Pricing overrides
+
+Costs are list-price estimates. If a model is missing or your contract differs,
+write a pricing file and pass it to `import`, `hook` or `serve` (or set
+`$AGENTTRACE_PRICING`):
+
+```json
+{
+  "models": [
+    { "pattern": "claude-sonnet", "label": "My contract", "inputPerMTok": 1, "outputPerMTok": 2,
+      "cacheReadPerMTok": 0.1, "cacheWritePerMTok": 1 }
+  ]
+}
+```
+
+Rules are regular expressions matched case-insensitively, top to bottom,
+before the built-in table; a bare array works too. `cacheReadPerMTok` and
+`cacheWritePerMTok` default to `0`. Unknown keys and malformed rules are
+rejected rather than silently ignored. Pricing is applied when events are
+ingested, so re-import into a fresh database to recompute an existing session.
+
+```bash
+npx agenttrace pricing --model claude-sonnet-4-5
+npx agenttrace pricing --json
+npx agenttrace import session.jsonl --pricing pricing.json
 ```
 
 The hook command exits `0` on bad input unless `--strict` is passed, so a malformed log cannot break the agent that invoked it. It writes status to stderr only.

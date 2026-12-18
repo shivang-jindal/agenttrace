@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import express from "express";
 import type { Express } from "express";
 import { SCHEMA_VERSION } from "@agenttrace/shared";
+import type { ModelPrice } from "@agenttrace/shared";
 import type { Db } from "./db.ts";
 import { errorHandler } from "./http.ts";
 import { ingestRouter } from "./routes/ingest.ts";
@@ -14,6 +15,8 @@ export interface CreateAppOptions {
   db: Db;
   /** Directory containing the built Vite client. If absent, a landing page is served. */
   clientDist?: string;
+  /** Extra model price rules used for cost estimates at ingest time. */
+  pricing?: ModelPrice[];
 }
 
 function landingHtml(): string {
@@ -85,7 +88,7 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use("/api/sessions", sessionsRouter(db));
-  app.use("/api/ingest", ingestRouter(db));
+  app.use("/api/ingest", ingestRouter(db, options.pricing));
   app.use("/api/search", searchRouter(db));
   app.use("/api/stats", statsRouter(db));
 

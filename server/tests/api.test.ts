@@ -1,6 +1,7 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parsePricingRules } from "@agenttrace/shared";
 import { createApp } from "../src/app.ts";
 import { openDatabase } from "../src/db.ts";
 import type { Db } from "../src/db.ts";
@@ -124,5 +125,30 @@ describe("HTTP API", () => {
   it("deletes a session", async () => {
     expect((await fetch(`${base}/api/sessions/ses_api`, { method: "DELETE" })).status).toBe(204);
     expect((await fetch(`${base}/api/sessions/ses_api`)).status).toBe(404);
+  });
+
+  it("applies pricing rules passed to createApp", async () => {
+    const pricedDb = openDatabase(":memory:");
+    const app = createApp({
+      db: pricedDb,
+      pricing: parsePricingRules([{ pattern: "claude-sonnet", inputPerMTok: 1, outputPerMTok: 2 }]),
+    });
+    const pricedServer = app.listen(0);
+    await new Promise<void>((resolve) => pricedServer.once("listening", () => resolve()));
+    const pricedBase = `http://127.0.0.1:${(pricedServer.address() as AddressInfo).port}`;
+    try {
+      await fetch(`${pricedBase}/api/ingest`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ events: sampleSession("ses_priced") }),
+      });
+      const detail = (await (await fetch(`${pricedBase}/api/sessions/ses_priced`)).json()) as {
+        session: { costUsd: number };
+      };
+      expect(detail.session.costUsd).toBeCloseTo(0.002, 6);
+    } finally {
+      await new Promise<void>((resolve, reject) => pricedServer.close((error) => (error ? reject(error) : resolve())));
+      pricedDb.close();
+    }
   });
 });

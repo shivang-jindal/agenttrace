@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { mergeRedactionHits, normalizeJsonl, redactDeep } from "@agenttrace/shared";
-import type { RedactionHit, Source, SourceFormat } from "@agenttrace/shared";
+import type { ModelPrice, RedactionHit, Source, SourceFormat } from "@agenttrace/shared";
 import type { Flags } from "../args.ts";
 import { flagBool, flagString } from "../args.ts";
 import { resolveDbPath } from "../config.ts";
 import { CliError } from "../errors.ts";
 import { formatFromFlag } from "../formats.ts";
 import type { CliIo } from "../io.ts";
+import { resolvePricing } from "../pricing.ts";
 import { persistEvents } from "../store.ts";
 
 export interface ImportOptions {
@@ -15,6 +16,8 @@ export interface ImportOptions {
   format?: SourceFormat;
   dryRun?: boolean;
   now?: () => number;
+  /** Extra model price rules, matched before the built-in table. */
+  pricing?: ModelPrice[];
 }
 
 export interface ImportSummary {
@@ -66,7 +69,11 @@ export async function importLogText(text: string, options: ImportOptions): Promi
     };
   }
 
-  const result = await persistEvents(normalized.events, { dbPath: options.dbPath, server: options.server });
+  const result = await persistEvents(normalized.events, {
+    dbPath: options.dbPath,
+    server: options.server,
+    pricing: options.pricing,
+  });
   return {
     source: normalized.source,
     ingested: result.ingested,
@@ -90,6 +97,7 @@ export async function runImport(positionals: string[], flags: Flags, io: CliIo):
     server: flagString(flags, "server"),
     format: formatFromFlag(flagString(flags, "source")),
     dryRun: flagBool(flags, "dry-run"),
+    pricing: await resolvePricing(flags),
   });
 
   if (flagBool(flags, "json")) {

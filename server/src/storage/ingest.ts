@@ -8,13 +8,15 @@ import {
   truncate,
   validateEvent,
 } from "@agenttrace/shared";
-import type { IngestResult, TraceEvent } from "@agenttrace/shared";
+import type { IngestResult, ModelPrice, TraceEvent } from "@agenttrace/shared";
 import { get, all, run, withTransaction } from "../db.ts";
 import type { Db } from "../db.ts";
 
 export interface IngestOptions {
   /** Safety valve for accidental giant payloads. */
   maxEvents?: number;
+  /** Extra model price rules, matched before the built-in table. */
+  pricing?: ModelPrice[];
 }
 
 const MAX_WARNINGS = 25;
@@ -150,13 +152,16 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
         const data = event.data;
         const cost =
           data.costUsd ??
-          estimateCostUsd({
-            model: data.model ?? modelFor(sessionId),
-            input: data.input,
-            output: data.output,
-            cacheRead: data.cacheRead,
-            cacheWrite: data.cacheWrite,
-          });
+          estimateCostUsd(
+            {
+              model: data.model ?? modelFor(sessionId),
+              input: data.input,
+              output: data.output,
+              cacheRead: data.cacheRead,
+              cacheWrite: data.cacheWrite,
+            },
+            options.pricing,
+          );
         run(
           db,
           `UPDATE sessions

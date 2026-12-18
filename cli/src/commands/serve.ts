@@ -4,17 +4,21 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { createApp, openDatabase } from "@agenttrace/server";
 import type { Db } from "@agenttrace/server";
+import type { ModelPrice } from "@agenttrace/shared";
 import type { Flags } from "../args.ts";
 import { flagNumber, flagString } from "../args.ts";
 import { resolveDbPath } from "../config.ts";
 import { CliError } from "../errors.ts";
 import type { CliIo } from "../io.ts";
+import { resolvePricing } from "../pricing.ts";
 
 export interface ServeOptions {
   port: number;
   host: string;
   dbPath: string;
   uiDir?: string;
+  /** Extra model price rules used for cost estimates at ingest time. */
+  pricing?: ModelPrice[];
 }
 
 export interface ServeHandle {
@@ -31,7 +35,7 @@ export function defaultUiDir(): string {
 export async function startServer(options: ServeOptions): Promise<ServeHandle> {
   const db = openDatabase(options.dbPath);
   const clientDist = options.uiDir && existsSync(options.uiDir) ? options.uiDir : undefined;
-  const app = createApp({ db, clientDist });
+  const app = createApp({ db, clientDist, pricing: options.pricing });
   const server = app.listen(options.port, options.host);
 
   try {
@@ -82,8 +86,9 @@ export async function runServe(flags: Flags, io: CliIo): Promise<number> {
   const host = flagString(flags, "host") ?? "127.0.0.1";
   const dbPath = resolveDbPath(flags);
   const uiDir = flagString(flags, "ui") ?? defaultUiDir();
+  const pricing = await resolvePricing(flags);
 
-  const handle = await startServer({ port, host, dbPath, uiDir });
+  const handle = await startServer({ port, host, dbPath, uiDir, pricing });
   io.stdout(`agenttrace listening on ${handle.url}`);
   io.stdout(`database: ${dbPath}`);
   if (!existsSync(uiDir)) {
