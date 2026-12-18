@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { normalizeJsonl, redactDeep } from "@agenttrace/shared";
-import type { Source, SourceFormat } from "@agenttrace/shared";
+import { mergeRedactionHits, normalizeJsonl, redactDeep } from "@agenttrace/shared";
+import type { RedactionHit, Source, SourceFormat } from "@agenttrace/shared";
 import type { Flags } from "../args.ts";
 import { flagBool, flagString } from "../args.ts";
 import { resolveDbPath } from "../config.ts";
@@ -22,6 +22,7 @@ export interface ImportSummary {
   ingested: number;
   skipped: number;
   redactions: number;
+  redactionRules: RedactionHit[];
   sessions: string[];
   warnings: string[];
   dryRun: boolean;
@@ -37,6 +38,7 @@ export async function importLogText(text: string, options: ImportOptions): Promi
       ingested: 0,
       skipped: 0,
       redactions: 0,
+      redactionRules: [],
       sessions: [],
       warnings,
       dryRun: options.dryRun ?? false,
@@ -45,15 +47,19 @@ export async function importLogText(text: string, options: ImportOptions): Promi
 
   if (options.dryRun) {
     let redactions = 0;
+    let rules: RedactionHit[] = [];
     for (const event of normalized.events) {
-      redactions += redactDeep(event.data).count;
-      if (event.meta) redactions += redactDeep(event.meta).count;
+      const data = redactDeep(event.data);
+      const meta = event.meta ? redactDeep(event.meta) : undefined;
+      redactions += data.count + (meta?.count ?? 0);
+      rules = mergeRedactionHits(rules, data.hits, meta?.hits);
     }
     return {
       source: normalized.source,
       ingested: normalized.events.length,
       skipped: 0,
       redactions,
+      redactionRules: rules,
       sessions: normalized.sessions,
       warnings,
       dryRun: true,
@@ -66,6 +72,7 @@ export async function importLogText(text: string, options: ImportOptions): Promi
     ingested: result.ingested,
     skipped: result.skipped,
     redactions: result.redactions,
+    redactionRules: result.redactionRules,
     sessions: result.sessions,
     warnings: [...warnings, ...result.warnings],
     dryRun: false,
@@ -93,6 +100,9 @@ export async function runImport(positionals: string[], flags: Flags, io: CliIo):
       `${verb} ${summary.ingested} event(s) across ${summary.sessions.length} session(s) · ${summary.redactions} redaction(s) · ${summary.skipped} skipped`,
     );
     io.stdout(`source: ${summary.source}`);
+    if (summary.redactionRules.length > 0) {
+      io.stdout(`redacted: ${summary.redactionRules.map((hit) => `${hit.rule} (${hit.count})`).join(", ")}`);
+    }
     for (const warning of summary.warnings) io.stderr(`  ! ${warning}`);
   }
 

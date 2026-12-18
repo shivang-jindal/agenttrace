@@ -11,6 +11,7 @@ import { ErrorState, Loading } from "./StateViews.tsx";
 import { Tabs } from "./Tabs.tsx";
 import { TimelineTab } from "./TimelineTab.tsx";
 import { TokenPanel } from "./TokenPanel.tsx";
+import { RedactionReport } from "./RedactionReport.tsx";
 
 export function SessionDetail({ sessionId }: { sessionId: string }) {
   const detail = useAsync((signal) => getSession(sessionId, signal), [sessionId]);
@@ -63,6 +64,8 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
         durationMs={aggregates.durationMs}
         tools={aggregates.tools}
       />
+
+      <RedactionReport hits={aggregates.redactions} total={session.redactionCount} />
 
       <Tabs items={tabs} active={tab} onChange={setTab} />
       <section

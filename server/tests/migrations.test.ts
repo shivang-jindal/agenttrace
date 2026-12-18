@@ -27,6 +27,8 @@ describe("migrations", () => {
       const row = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
       expect(row?.name).toBe(table);
     }
+    const columns = db.prepare("PRAGMA table_info(events)").all().map((row) => String(row.name));
+    expect(columns).toContain("redaction_json");
 
     db.exec(`
       INSERT INTO sessions (id, title, source, started_at, updated_at) VALUES ('s1', 'T', 'generic', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');

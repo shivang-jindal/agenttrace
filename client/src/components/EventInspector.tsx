@@ -49,7 +49,20 @@ export function EventInspector({ event }: { event: EventView | null }) {
           <dd>{event.redactionCount}</dd>
         </div>
       </dl>
-      {event.redactionCount > 0 ? (
+      {event.redactionRules && event.redactionRules.length > 0 ? (
+        <div className="notice notice-warning">
+          <p>{event.redactionCount} value(s) were redacted before this event was stored:</p>
+          <ul className="redaction-list">
+            {event.redactionRules.map((hit) => (
+              <li key={hit.rule} className="redaction-item">
+                <span className="redaction-label">{hit.label}</span>
+                <code>{hit.rule}</code>
+                <span className="redaction-count">×{hit.count}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : event.redactionCount > 0 ? (
         <p className="notice notice-warning">
           {event.redactionCount} value(s) were redacted before this event was stored.
         </p>

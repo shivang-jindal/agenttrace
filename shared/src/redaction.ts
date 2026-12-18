@@ -135,6 +135,51 @@ export interface DeepRedactionResult<T> {
 }
 
 /**
+ * Merge rule hit lists from several sources (data and meta of one event, or
+ * every event of a session). Counts are summed per rule and sorted by count.
+ */
+export function mergeRedactionHits(...lists: Array<readonly RedactionHit[] | undefined>): RedactionHit[] {
+  const totals = new Map<string, RedactionHit>();
+  for (const list of lists) {
+    if (!list) continue;
+    for (const hit of list) {
+      const existing = totals.get(hit.rule);
+      if (existing) existing.count += hit.count;
+      else totals.set(hit.rule, { ...hit });
+    }
+  }
+  return [...totals.values()].sort((a, b) => b.count - a.count || a.rule.localeCompare(b.rule));
+}
+
+/**
+ * Coerce stored or untrusted hit data into a clean list. Accepts the JSON
+ * string form used in SQLite columns as well as already-parsed arrays.
+ */
+export function parseRedactionHits(value: unknown): RedactionHit[] {
+  let input = value;
+  if (typeof input === "string") {
+    if (input.length === 0) return [];
+    try {
+      input = JSON.parse(input) as unknown;
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(input)) return [];
+  const hits: RedactionHit[] = [];
+  for (const item of input) {
+    if (!isRecord(item)) continue;
+    const rule = typeof item.rule === "string" && item.rule.length > 0 ? item.rule : undefined;
+    if (!rule) continue;
+    const rawCount = typeof item.count === "number" ? item.count : Number(item.count);
+    const count = Number.isFinite(rawCount) ? Math.max(0, Math.trunc(rawCount)) : 0;
+    if (count === 0) continue;
+    hits.push({ rule, label: typeof item.label === "string" && item.label ? item.label : rule, count });
+  }
+  return mergeRedactionHits(hits);
+}
+
+/**
  * Walk a JSON-ish value and redact every string. Object keys are preserved;
  * only values are rewritten.
  */

@@ -89,4 +89,11 @@ CREATE INDEX idx_sessions_source ON sessions (source);
 CREATE INDEX idx_sessions_status ON sessions (status);
 `,
   },
+  {
+    version: 3,
+    name: "per-rule redaction details",
+    up: `
+ALTER TABLE events ADD COLUMN redaction_json TEXT;
+`,
+  },
 ];

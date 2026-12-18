@@ -19,6 +19,7 @@ describe("import command", () => {
       ingested: 4,
       skipped: 0,
       redactions: 1,
+      redactionRules: [{ rule: "email", label: "Email address", count: 1 }],
       sessions: ["ses_cli"],
       dryRun: false,
     });
@@ -38,7 +39,12 @@ describe("import command", () => {
   it("dry-runs without creating the database", async () => {
     temp = tempDir();
     const summary = await importLogText(claudeLog, { dbPath: temp.dbPath, dryRun: true });
-    expect(summary).toMatchObject({ ingested: 4, redactions: 1, dryRun: true });
+    expect(summary).toMatchObject({
+      ingested: 4,
+      redactions: 1,
+      redactionRules: [{ rule: "email", label: "Email address", count: 1 }],
+      dryRun: true,
+    });
     expect(existsSync(temp.dbPath)).toBe(false);
   });
 

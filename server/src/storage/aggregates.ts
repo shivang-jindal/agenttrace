@@ -1,4 +1,5 @@
-import type { Aggregates, EventType, ToolStat } from "@agenttrace/shared";
+import { mergeRedactionHits, parseRedactionHits } from "@agenttrace/shared";
+import type { Aggregates, EventType, RedactionHit, ToolStat } from "@agenttrace/shared";
 import { all, get, integer, real } from "../db.ts";
 import type { Db } from "../db.ts";
 import { getSession, tokensOf } from "./sessions.ts";
@@ -54,6 +55,11 @@ export function getAggregates(db: Db, sessionId: string): Aggregates | null {
     durationMs = Math.max(0, Date.parse(lastEventAt) - Date.parse(firstEventAt));
   }
 
+  let redactions: RedactionHit[] = [];
+  for (const row of all(db, "SELECT redaction_json FROM events WHERE session_id = ? AND redaction_json IS NOT NULL", sessionId)) {
+    redactions = mergeRedactionHits(redactions, parseRedactionHits(row.redaction_json));
+  }
+
   return {
     sessionId,
     tokens: tokensOf({
@@ -72,6 +78,7 @@ export function getAggregates(db: Db, sessionId: string): Aggregates | null {
       additions: integer(fileRow?.additions),
       deletions: integer(fileRow?.deletions),
     },
+    redactions,
     durationMs,
     firstEventAt,
     lastEventAt,

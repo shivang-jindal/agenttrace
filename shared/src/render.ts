@@ -42,6 +42,22 @@ export function renderSessionMarkdown(bundle: ExportBundle): string {
     "",
   );
 
+  lines.push("## Redactions", "");
+  if (aggregates.redactions.length > 0) {
+    lines.push("| Rule | Label | Count |", "| --- | --- | ---: |");
+    for (const hit of aggregates.redactions) {
+      lines.push(`| ${cell(hit.rule)} | ${cell(hit.label)} | ${hit.count} |`);
+    }
+    lines.push("", `Total: ${session.redactionCount} value(s) replaced before storage.`, "");
+  } else if (session.redactionCount > 0) {
+    lines.push(
+      `_${session.redactionCount} value(s) were redacted, but this session predates per-rule redaction details._`,
+      "",
+    );
+  } else {
+    lines.push("_No secrets were redacted in this session._", "");
+  }
+
   lines.push("## Tools", "");
   if (aggregates.tools.length === 0) {
     lines.push("_No tool calls recorded._", "");

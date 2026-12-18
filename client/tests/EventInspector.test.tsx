@@ -17,4 +17,15 @@ describe("EventInspector", () => {
     render(<EventInspector event={null} />);
     expect(screen.getByText("Select a tool call or event to inspect its payload.")).toBeTruthy();
   });
+
+  it("breaks redactions down by rule when details exist", () => {
+    render(
+      <EventInspector
+        event={{ ...promptEvent, redactionRules: [{ rule: "email", label: "Email address", count: 2 }] }}
+      />,
+    );
+    expect(screen.getByText("2 value(s) were redacted before this event was stored:")).toBeTruthy();
+    expect(screen.getByText("Email address")).toBeTruthy();
+    expect(screen.getByText("×2")).toBeTruthy();
+  });
 });

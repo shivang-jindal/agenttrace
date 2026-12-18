@@ -58,13 +58,32 @@ describe("ingestion", () => {
     );
     const result = ingestEvents(db, [event]);
     expect(result.redactions).toBe(2);
+    expect(result.redactionRules).toEqual([
+      { rule: "anthropic-key", label: "Anthropic API key", count: 1 },
+      { rule: "email", label: "Email address", count: 1 },
+    ]);
 
-    const stored = db.prepare("SELECT data_json, redaction_count FROM events").get();
+    const stored = db.prepare("SELECT data_json, redaction_count, redaction_json FROM events").get();
     expect(String(stored?.data_json)).not.toContain("dev@example.com");
     expect(String(stored?.data_json)).not.toContain("sk-ant-api03");
     expect(String(stored?.data_json)).toContain("[REDACTED:email]");
     expect(Number(stored?.redaction_count)).toBe(2);
+    expect(JSON.parse(String(stored?.redaction_json))).toEqual([
+      { rule: "anthropic-key", label: "Anthropic API key", count: 1 },
+      { rule: "email", label: "Email address", count: 1 },
+    ]);
     expect(getSession(db, "ses_secret")?.redactionCount).toBe(2);
+
+    const aggregates = getAggregates(db, "ses_secret");
+    expect(aggregates?.redactions).toEqual(result.redactionRules);
+  });
+
+  it("keeps redaction details out of events that had none", () => {
+    db = memoryDb();
+    ingestEvents(db, [makeEvent("ses_clean", "prompt", { text: "nothing secret", role: "user" }, 0)]);
+    const stored = db.prepare("SELECT redaction_json FROM events").get();
+    expect(stored?.redaction_json).toBeNull();
+    expect(getAggregates(db, "ses_clean")?.redactions).toEqual([]);
   });
 
   it("skips duplicates instead of double-counting", () => {

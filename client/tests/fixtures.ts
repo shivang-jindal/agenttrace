@@ -61,6 +61,7 @@ export const aggregates: Aggregates = {
   eventCounts: { prompt: 1, "tool.call": 1, "tool.result": 1 },
   tools: [toolStat],
   files: { changes: 1, files: 1, additions: 1, deletions: 1 },
+  redactions: [{ rule: "email", label: "Email address", count: 2 }],
   durationMs: 6000,
   firstEventAt: "2026-01-02T03:00:00.000Z",
   lastEventAt: "2026-01-02T03:00:06.000Z",

@@ -1,3 +1,4 @@
+import { parseRedactionHits } from "@agenttrace/shared";
 import type { EventType, EventView, Paginated } from "@agenttrace/shared";
 import { escapeLike, all, get, integer, text } from "../db.ts";
 import type { Db, SqlValue } from "../db.ts";
@@ -13,6 +14,7 @@ export interface ListEventsFilter {
 export function toEventView(row: Record<string, unknown>): EventView {
   const data = JSON.parse(text(row.data_json, "{}")) as unknown;
   const meta = row.meta_json === null || row.meta_json === undefined ? undefined : (JSON.parse(text(row.meta_json)) as unknown);
+  const redactionRules = parseRedactionHits(row.redaction_json);
   return {
     id: text(row.id),
     schemaVersion: 1,
@@ -24,6 +26,7 @@ export function toEventView(row: Record<string, unknown>): EventView {
     data,
     ...(meta === undefined ? {} : { meta }),
     redactionCount: integer(row.redaction_count),
+    ...(redactionRules.length > 0 ? { redactionRules } : {}),
   } as EventView;
 }
 

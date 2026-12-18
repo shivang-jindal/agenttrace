@@ -1,6 +1,7 @@
 import {
   basename,
   estimateCostUsd,
+  mergeRedactionHits,
   newFileChangeId,
   newSpanId,
   redactDeep,
@@ -33,6 +34,7 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
   let ingested = 0;
   let skipped = 0;
   let redactions = 0;
+  const redactionRules = new Map<string, { rule: string; label: string; count: number }>();
 
   const warn = (message: string): void => {
     if (warnings.length < MAX_WARNINGS) warnings.push(message);
@@ -290,6 +292,7 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
       const event = validated.value;
       const redactedData = redactDeep(event.data);
       const redactedMeta = event.meta === undefined ? undefined : redactDeep(event.meta);
+      const redactionHits = mergeRedactionHits(redactedData.hits, redactedMeta?.hits);
       const redactionCount = redactedData.count + (redactedMeta?.count ?? 0);
 
       const cleanResult = validateEvent({
@@ -308,8 +311,8 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
       const seq = nextSeq(clean.sessionId);
       const inserted = run(
         db,
-        `INSERT OR IGNORE INTO events (id, session_id, seq, ts, type, actor, data_json, meta_json, redaction_count, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO events (id, session_id, seq, ts, type, actor, data_json, meta_json, redaction_count, redaction_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         clean.id,
         clean.sessionId,
         seq,
@@ -319,6 +322,7 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
         JSON.stringify(clean.data),
         clean.meta === undefined ? null : JSON.stringify(clean.meta),
         redactionCount,
+        redactionHits.length > 0 ? JSON.stringify(redactionHits) : null,
         new Date().toISOString(),
       );
       if (inserted.changes === 0) {
@@ -330,11 +334,23 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
       updateSession(clean, redactionCount);
       projectSpan(clean);
       projectFileChange(clean);
+      for (const hit of redactionHits) {
+        const existing = redactionRules.get(hit.rule);
+        if (existing) existing.count += hit.count;
+        else redactionRules.set(hit.rule, { ...hit });
+      }
       redactions += redactionCount;
       ingested += 1;
       sessions.add(clean.sessionId);
     });
   });
 
-  return { ingested, skipped, sessions: [...sessions], redactions, warnings };
+  return {
+    ingested,
+    skipped,
+    sessions: [...sessions],
+    redactions,
+    redactionRules: [...redactionRules.values()].sort((a, b) => b.count - a.count || a.rule.localeCompare(b.rule)),
+    warnings,
+  };
 }

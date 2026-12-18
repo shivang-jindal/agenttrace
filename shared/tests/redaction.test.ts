@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactDeep, redactString } from "../src/redaction.ts";
+import { mergeRedactionHits, parseRedactionHits, redactDeep, redactString } from "../src/redaction.ts";
 
 describe("redaction", () => {
   it("redacts provider API keys", () => {
@@ -52,5 +52,37 @@ describe("redaction", () => {
     expect(result.count).toBe(2);
     expect(result.value.session.user).toBe("[REDACTED:email]");
     expect(result.value.events[1]).toEqual({ ok: true, n: 3 });
+  });
+
+  it("merges rule hits across sources and sorts by count", () => {
+    const a = redactString("a@b.com and c@d.com").hits;
+    const b = redactString("key ghp_abcdefghijklmnopqrstuvwxyz012345").hits;
+    expect(mergeRedactionHits(a, b, undefined)).toEqual([
+      { rule: "email", label: "Email address", count: 2 },
+      { rule: "github-token", label: "GitHub token", count: 1 },
+    ]);
+    expect(mergeRedactionHits()).toEqual([]);
+  });
+
+  it("parses stored hit JSON and drops malformed entries", () => {
+    expect(
+      parseRedactionHits(
+        JSON.stringify([
+          { rule: "email", label: "Email address", count: 2 },
+          { rule: "email", label: "Email address", count: 1 },
+          { rule: "", count: 5 },
+          { rule: "jwt", count: 0 },
+          { rule: "bearer", count: "3" },
+          "nope",
+          { count: 4 },
+        ]),
+      ),
+    ).toEqual([
+      { rule: "bearer", label: "bearer", count: 3 },
+      { rule: "email", label: "Email address", count: 3 },
+    ]);
+    expect(parseRedactionHits("not json")).toEqual([]);
+    expect(parseRedactionHits(null)).toEqual([]);
+    expect(parseRedactionHits("")).toEqual([]);
   });
 });

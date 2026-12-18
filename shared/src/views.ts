@@ -1,5 +1,6 @@
 import type { EventType, Source, SessionStatus, TraceEvent } from "./events.ts";
 import type { JsonValue } from "./json.ts";
+import type { RedactionHit } from "./redaction.ts";
 
 export interface TokenTotals {
   input: number;
@@ -28,7 +29,7 @@ export interface SessionSummary {
   toolCallCount: number;
 }
 
-export type EventView = TraceEvent & { redactionCount: number };
+export type EventView = TraceEvent & { redactionCount: number; redactionRules?: RedactionHit[] };
 
 export interface ToolStat {
   name: string;
@@ -53,6 +54,8 @@ export interface Aggregates {
   eventCounts: Partial<Record<EventType, number>>;
   tools: ToolStat[];
   files: FileTotals;
+  /** Per-rule redaction totals for this session, highest count first. */
+  redactions: RedactionHit[];
   durationMs: number | null;
   firstEventAt: string | null;
   lastEventAt: string | null;
@@ -129,5 +132,7 @@ export interface IngestResult {
   skipped: number;
   sessions: string[];
   redactions: number;
+  /** Per-rule redaction totals across the ingested events. */
+  redactionRules: RedactionHit[];
   warnings: string[];
 }
