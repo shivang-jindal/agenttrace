@@ -12,6 +12,7 @@ import { Tabs } from "./Tabs.tsx";
 import { TimelineTab } from "./TimelineTab.tsx";
 import { TokenPanel } from "./TokenPanel.tsx";
 import { RedactionReport } from "./RedactionReport.tsx";
+import { ToolsTab } from "./ToolsTab.tsx";
 
 export function SessionDetail({ sessionId }: { sessionId: string }) {
   const detail = useAsync((signal) => getSession(sessionId, signal), [sessionId]);
@@ -36,6 +37,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
   const { session, aggregates } = detail.data;
   const tabs = [
     { id: "timeline", label: "Timeline" },
+    { id: "tools", label: `Tools (${session.toolCallCount})` },
     { id: "files", label: `Files (${aggregates.files.changes})` },
     { id: "events", label: `Events (${session.eventCount})` },
   ];
@@ -76,6 +78,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
         tabIndex={0}
       >
         {tab === "timeline" ? <TimelineTab sessionId={session.id} /> : null}
+        {tab === "tools" ? <ToolsTab sessionId={session.id} /> : null}
         {tab === "files" ? <FilesTab sessionId={session.id} /> : null}
         {tab === "events" ? <EventsTab sessionId={session.id} /> : null}
       </section>
