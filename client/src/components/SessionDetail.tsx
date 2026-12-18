@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatTimestamp } from "@agenttrace/shared";
-import { getSession } from "../api.ts";
+import { deleteSession, getSession } from "../api.ts";
 import { useAsync } from "../hooks/useAsync.ts";
 import { sourceTone, statusTone } from "../lib/tones.ts";
 import { Badge } from "./Badge.tsx";
@@ -14,9 +14,12 @@ import { TokenPanel } from "./TokenPanel.tsx";
 import { RedactionReport } from "./RedactionReport.tsx";
 import { ToolsTab } from "./ToolsTab.tsx";
 
-export function SessionDetail({ sessionId }: { sessionId: string }) {
+export function SessionDetail({ sessionId, onDeleted }: { sessionId: string; onDeleted?: () => void }) {
   const detail = useAsync((signal) => getSession(sessionId, signal), [sessionId]);
   const [tab, setTab] = useState("timeline");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (detail.loading && !detail.data) {
     return (
@@ -42,6 +45,19 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
     { id: "events", label: `Events (${session.eventCount})` },
   ];
 
+  const remove = async (): Promise<void> => {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteSession(session.id);
+      onDeleted?.();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
+      setConfirmingDelete(false);
+      setDeleting(false);
+    }
+  };
+
   return (
     <article className="detail" aria-labelledby="session-title">
       <header className="detail-header">
@@ -57,7 +73,34 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
             <span>{formatTimestamp(session.startedAt)}</span>
           </div>
         </div>
-        <ExportButtons sessionId={session.id} />
+        <div className="detail-actions">
+          <ExportButtons sessionId={session.id} />
+          {confirmingDelete ? (
+            <div className="delete-confirm" role="group" aria-label="Confirm delete">
+              <span className="delete-question">Delete this session and all its events?</span>
+              <button type="button" className="btn btn-danger btn-small" disabled={deleting} onClick={() => void remove()}>
+                {deleting ? "Deleting…" : "Delete"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-small"
+                disabled={deleting}
+                onClick={() => setConfirmingDelete(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setConfirmingDelete(true)}>
+              Delete session
+            </button>
+          )}
+          {deleteError ? (
+            <p className="notice notice-warning" role="alert">
+              Delete failed: {deleteError}
+            </p>
+          ) : null}
+        </div>
       </header>
 
       <TokenPanel

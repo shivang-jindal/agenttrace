@@ -7,8 +7,8 @@ import { useAsync } from "../hooks/useAsync.ts";
  * the database is empty or the stats call fails, since the session list
  * already surfaces server errors.
  */
-export function StatsFooter() {
-  const stats = useAsync((signal) => getStats(signal), []);
+export function StatsFooter({ refreshKey = 0 }: { refreshKey?: number }) {
+  const stats = useAsync((signal) => getStats(signal), [refreshKey]);
   if (!stats.data || stats.data.sessions === 0) return null;
 
   const { sessions, events, tokens, costUsd, tools } = stats.data;

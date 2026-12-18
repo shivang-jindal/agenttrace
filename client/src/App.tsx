@@ -16,6 +16,7 @@ import type { SessionFilterState } from "./lib/filters.ts";
 export default function App() {
   const [filters, setFilters] = useState<SessionFilterState>({ ...DEFAULT_FILTERS });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
   const { theme, toggle } = useTheme();
 
   const sessions = useAsync(
@@ -64,12 +65,20 @@ export default function App() {
               <SessionList sessions={sessions.data.items} selectedId={selectedId} onSelect={setSelectedId} />
             ) : null}
           </div>
-          <StatsFooter />
+          <StatsFooter refreshKey={dataVersion} />
         </aside>
 
         <main id="main" className="main" tabIndex={-1}>
           {selectedId ? (
-            <SessionDetail key={selectedId} sessionId={selectedId} />
+            <SessionDetail
+              key={selectedId}
+              sessionId={selectedId}
+              onDeleted={() => {
+                setSelectedId(null);
+                setDataVersion((value) => value + 1);
+                sessions.reload();
+              }}
+            />
           ) : (
             <Welcome sessionCount={sessions.data?.total ?? 0} />
           )}

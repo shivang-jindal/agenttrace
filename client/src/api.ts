@@ -22,8 +22,8 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, { signal, headers: { accept: "application/json" } });
+async function request<T>(path: string, signal?: AbortSignal, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, { signal, headers: { accept: "application/json" }, ...init });
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
     try {
@@ -34,6 +34,7 @@ async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
     }
     throw new ApiError(response.status, message);
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -61,6 +62,11 @@ export function listSessions(filters: SessionFilters = {}, signal?: AbortSignal)
 
 export function getSession(id: string, signal?: AbortSignal): Promise<SessionDetail> {
   return request(`/api/sessions/${encodeURIComponent(id)}`, signal);
+}
+
+/** Delete a session and (via cascade) all of its events, spans and file changes. */
+export function deleteSession(id: string): Promise<void> {
+  return request<void>(`/api/sessions/${encodeURIComponent(id)}`, undefined, { method: "DELETE" });
 }
 
 export function getEvents(
