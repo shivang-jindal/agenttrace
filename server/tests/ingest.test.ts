@@ -86,6 +86,23 @@ describe("ingestion", () => {
     expect(getAggregates(db, "ses_clean")?.redactions).toEqual([]);
   });
 
+  it("ingests a large batch with stable counters", () => {
+    db = memoryDb();
+    const events = [];
+    for (let i = 0; i < 500; i += 1) {
+      events.push(makeEvent("ses_big", "tool.call", { toolCallId: `call_${i}`, name: i % 2 === 0 ? "Edit" : "Bash" }, i));
+      events.push(
+        makeEvent("ses_big", "file.edit", { path: `src/f${i % 10}.ts`, change: "modify", additions: 1, deletions: 0 }, i),
+      );
+    }
+    const result = ingestEvents(db, events);
+    expect(result.ingested).toBe(1000);
+    expect(result.skipped).toBe(0);
+    expect(getSession(db, "ses_big")?.toolCallCount).toBe(500);
+    expect(getSession(db, "ses_big")?.fileCount).toBe(10);
+    expect(getAggregates(db, "ses_big")?.files).toMatchObject({ changes: 500, files: 10, additions: 500 });
+  });
+
   it("skips duplicates instead of double-counting", () => {
     db = memoryDb();
     const events = sampleSession();

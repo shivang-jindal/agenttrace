@@ -9,7 +9,7 @@ import {
   validateEvent,
 } from "@agenttrace/shared";
 import type { IngestResult, TraceEvent } from "@agenttrace/shared";
-import { get, run, withTransaction } from "../db.ts";
+import { get, all, run, withTransaction } from "../db.ts";
 import type { Db } from "../db.ts";
 
 export interface IngestOptions {
@@ -61,7 +61,12 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
     return value;
   };
 
+  // One existence check per session per batch, not one per event.
+  const knownSessions = new Set<string>();
+
   const ensureSession = (event: TraceEvent): void => {
+    if (knownSessions.has(event.sessionId)) return;
+    knownSessions.add(event.sessionId);
     const existing = get(db, "SELECT id FROM sessions WHERE id = ?", event.sessionId);
     if (existing) return;
     const start = event.type === "session.start" ? event.data : undefined;
@@ -258,10 +263,23 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
     }
   };
 
+  // Distinct file paths are counted once; load them per session on demand
+  // instead of querying for every file edit.
+  const filePaths = new Map<string, Set<string>>();
+  const knownFilePaths = (sessionId: string): Set<string> => {
+    let paths = filePaths.get(sessionId);
+    if (!paths) {
+      paths = new Set(all(db, "SELECT DISTINCT path FROM file_changes WHERE session_id = ?", sessionId).map((row) => String(row.path)));
+      filePaths.set(sessionId, paths);
+    }
+    return paths;
+  };
+
   const projectFileChange = (event: TraceEvent): void => {
     if (event.type !== "file.edit") return;
     const { path, change, additions, deletions, patch } = event.data;
-    const known = get(db, "SELECT 1 AS found FROM file_changes WHERE session_id = ? AND path = ? LIMIT 1", event.sessionId, path);
+    const paths = knownFilePaths(event.sessionId);
+    const known = paths.has(path);
     run(
       db,
       `INSERT INTO file_changes (id, session_id, event_id, path, change, additions, deletions, patch, ts)
@@ -276,7 +294,10 @@ export function ingestEvents(db: Db, inputs: unknown[], options: IngestOptions =
       patch ?? null,
       event.ts,
     );
-    if (!known) run(db, "UPDATE sessions SET file_count = file_count + 1 WHERE id = ?", event.sessionId);
+    if (!known) {
+      paths.add(path);
+      run(db, "UPDATE sessions SET file_count = file_count + 1 WHERE id = ?", event.sessionId);
+    }
   };
 
   withTransaction(db, () => {

@@ -1,18 +1,40 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { StatementSync } from "node:sqlite";
 import { MIGRATIONS } from "./migrations.ts";
 
 export type Db = DatabaseSync;
 export type Row = Record<string, unknown>;
 export type SqlValue = string | number | bigint | null | Uint8Array;
 
+/**
+ * Prepared statements are compiled per SQL string, not per call. Reusing them
+ * matters on large imports, where the same few statements run per event.
+ * Keyed by database so two connections never share a statement.
+ */
+const statementCache = new WeakMap<Db, Map<string, StatementSync>>();
+
+function prepare(db: Db, sql: string): StatementSync {
+  let cache = statementCache.get(db);
+  if (!cache) {
+    cache = new Map();
+    statementCache.set(db, cache);
+  }
+  let statement = cache.get(sql);
+  if (!statement) {
+    statement = db.prepare(sql);
+    cache.set(sql, statement);
+  }
+  return statement;
+}
+
 export function all(db: Db, sql: string, ...params: SqlValue[]): Row[] {
-  return db.prepare(sql).all(...params) as Row[];
+  return prepare(db, sql).all(...params) as Row[];
 }
 
 export function get(db: Db, sql: string, ...params: SqlValue[]): Row | undefined {
-  return db.prepare(sql).get(...params) as Row | undefined;
+  return prepare(db, sql).get(...params) as Row | undefined;
 }
 
 export interface RunResult {
@@ -21,7 +43,7 @@ export interface RunResult {
 }
 
 export function run(db: Db, sql: string, ...params: SqlValue[]): RunResult {
-  const result = db.prepare(sql).run(...params);
+  const result = prepare(db, sql).run(...params);
   return { changes: Number(result.changes), lastInsertRowid: Number(result.lastInsertRowid) };
 }
 
