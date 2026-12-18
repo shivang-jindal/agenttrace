@@ -10,4 +10,5 @@ export * from "./storage/aggregates.ts";
 export * from "./storage/search.ts";
 export * from "./storage/stats.ts";
 export * from "./storage/export.ts";
+export * from "./storage/comparison.ts";
 export * from "./storage/ingest.ts";

@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "./args.ts";
+import { runDiff } from "./commands/diff.ts";
 import { runExport } from "./commands/export.ts";
 import { runHook } from "./commands/hook.ts";
 import { runImport } from "./commands/import.ts";
@@ -26,6 +27,7 @@ Commands:
   hook                      Read one JSON event from stdin (for agent hooks)
   serve                     Start the API and the built UI
   export <session-id>       Export a session as JSON or Markdown
+  diff <a> <b>              Compare two sessions: tokens, cost, tools, files
   list                      List stored sessions
   pricing                   Show effective model prices (--model to resolve one)
   stats                     Show local totals
@@ -72,6 +74,8 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
         return await runServe(parsed.flags, io);
       case "export":
         return await runExport(parsed.positionals, parsed.flags, io);
+      case "diff":
+        return await runDiff(parsed.positionals, parsed.flags, io);
       case "list":
       case "sessions":
         return runList(parsed.flags, io);

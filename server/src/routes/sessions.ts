@@ -4,6 +4,7 @@ import {
   EVENT_TYPES,
   SESSION_STATUSES,
   SOURCES,
+  compareSessions,
   renderSessionJson,
   renderSessionMarkdown,
 } from "@agenttrace/shared";
@@ -11,6 +12,7 @@ import type { SessionDetail } from "@agenttrace/shared";
 import type { Db } from "../db.ts";
 import { ApiError, param, queryEnum, queryInt, queryString } from "../http.ts";
 import { getAggregates } from "../storage/aggregates.ts";
+import { buildComparisonInput } from "../storage/comparison.ts";
 import { buildExportBundle } from "../storage/export.ts";
 import { listEvents } from "../storage/events.ts";
 import { listFileChanges } from "../storage/files.ts";
@@ -109,6 +111,16 @@ export function sessionsRouter(db: Db): Router {
     const contentType = format === "json" ? "application/json" : "text/markdown";
     res.setHeader("Content-Disposition", `attachment; filename="${slug(bundle.session.title)}-${id.slice(0, 8)}.${extension}"`);
     res.type(contentType).send(format === "json" ? renderSessionJson(bundle) : renderSessionMarkdown(bundle));
+  });
+
+  router.get("/:id/compare/:otherId", (req, res) => {
+    const id = param(req, "id");
+    const otherId = param(req, "otherId");
+    const left = buildComparisonInput(db, id);
+    if (!left) throw new ApiError(404, "session_not_found", `Session ${id} was not found`);
+    const right = buildComparisonInput(db, otherId);
+    if (!right) throw new ApiError(404, "session_not_found", `Session ${otherId} was not found`);
+    res.json(compareSessions(left, right));
   });
 
   return router;

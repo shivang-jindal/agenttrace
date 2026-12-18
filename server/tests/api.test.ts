@@ -93,6 +93,30 @@ describe("HTTP API", () => {
     expect(stats).toMatchObject({ sessions: 1, events: 7 });
   });
 
+  it("compares two sessions", async () => {
+    await fetch(`${base}/api/ingest`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ events: sampleSession("ses_api2") }),
+    });
+    const response = await fetch(`${base}/api/sessions/ses_api/compare/ses_api2`);
+    expect(response.status).toBe(200);
+    const comparison = (await response.json()) as {
+      schema: string;
+      a: { id: string };
+      b: { id: string };
+      metrics: { events: { a: number; b: number } };
+      tools: Array<{ name: string }>;
+    };
+    expect(comparison).toMatchObject({ schema: "agenttrace/compare/v1", a: { id: "ses_api" }, b: { id: "ses_api2" } });
+    expect(comparison.metrics.events).toMatchObject({ a: 7, b: 7 });
+    expect(comparison.tools.map((tool) => tool.name)).toEqual(["Edit"]);
+
+    const missing = await fetch(`${base}/api/sessions/ses_api/compare/nope`);
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as { error: { message: string } }).error.message).toContain("nope");
+  });
+
   it("returns structured errors", async () => {
     const missing = await fetch(`${base}/api/sessions/nope`);
     expect(missing.status).toBe(404);

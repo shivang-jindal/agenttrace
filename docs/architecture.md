@@ -22,7 +22,7 @@ AgentTrace records what an AI coding agent did, in a form you can replay and ins
 ## Packages
 
 ```text
-shared  ── domain types, validators, redaction, diff, pricing, adapters, views
+shared  ── domain types, validators, redaction, diff, pricing, adapters, comparison, views
    ▲
    ├── server ── Express API + node:sqlite storage + projections + exports
    ├── cli    ── import / hook / serve / export / list / stats

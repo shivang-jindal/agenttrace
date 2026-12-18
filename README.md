@@ -15,6 +15,7 @@ It is a single-developer tool that runs entirely on your machine. No account, no
 - **Redaction before storage** - provider API keys, GitHub/Slack/Google/AWS tokens, JWTs, bearer tokens, private-key blocks, URL credentials, `*_TOKEN=` style assignments, and email addresses are replaced with typed markers. Counts and the rules that fired are stored per event and per session, and shown in the UI, the CLI and the Markdown export.
 - **SQLite by default** - the server uses Node 24's built-in `node:sqlite` (`DatabaseSync`), with versioned migrations, WAL mode, foreign keys, and per-session sequence numbers. No native SQLite dependency.
 - **Session analytics** - token totals, list-price cost estimates, tool durations (count, total, average, max, errors), file-change totals, event-type counts, and a per-rule redaction report.
+- **Session comparison** - `agenttrace diff <a> <b>` (and `GET /api/sessions/:id/compare/:otherId`) lines up two runs: tokens, cost, duration, per-tool time and the files each one touched, as Markdown or JSON.
 - **Pricing overrides** - correct a model's list price without editing the source: `--pricing pricing.json` (or `$AGENTTRACE_PRICING`) adds rules that are matched before the built-in table, and `agenttrace pricing` shows the effective table or resolves one model.
 - **Replay UI** - filterable session list, tool waterfall with durations and status, a Tools tab that ranks the slowest calls and filters by tool/status, token/cost panel, redaction report, expandable diff viewer with a path filter, event inspector, global search across sessions, JSON/Markdown export buttons, dark and light themes, keyboard-accessible tabs, and responsive layout.
 - **CLI for everything** - `import`, `hook`, `serve`, `export`, `list`, and `stats`, with `--db`, `--server`, `--json`, `--dry-run` and `--strict` where they make sense.
@@ -106,13 +107,14 @@ import <file.jsonl | ->   Normalize and store an agent log
 hook                      Read one JSON event from stdin (for agent hooks)
 serve                     Start the API and the built UI
 export <session-id>       Export a session as JSON or Markdown
+diff <a> <b>              Compare two sessions: tokens, cost, tools, files
 list                      List stored sessions
 pricing                   Show effective model prices, or resolve one with --model
 stats                     Show local totals
 help                      Show help
 ```
 
-Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--pricing <file>` (extra model price rules; also `$AGENTTRACE_PRICING`), `--json`, `--dry-run`, `--strict`.
+Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `diff`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--pricing <file>` (extra model price rules; also `$AGENTTRACE_PRICING`), `--json`, `--dry-run`, `--strict`.
 
 ```bash
 # Import a Claude Code transcript and redact before writing
@@ -156,6 +158,21 @@ npx agenttrace pricing --json
 npx agenttrace import session.jsonl --pricing pricing.json
 ```
 
+### Compare two sessions
+
+`diff` puts two runs side by side and reports the deltas:
+
+```bash
+npx agenttrace diff ses_before ses_after              # Markdown
+npx agenttrace diff ses_before ses_after --json       # the full comparison object
+npx agenttrace diff ses_before ses_after --out cmp.md
+```
+
+The report covers headline metrics (events, tool calls, files, redactions,
+duration, cost), every token kind, per-tool calls and time, and files grouped
+into touched-by-both, only-in-A and only-in-B. `--server` reads the two sessions
+from a running API instead of the local database.
+
 The hook command exits `0` on bad input unless `--strict` is passed, so a malformed log cannot break the agent that invoked it. It writes status to stderr only.
 
 ## HTTP API
@@ -173,6 +190,7 @@ The server binds to `127.0.0.1:4318` by default. All responses are JSON unless n
 | `GET` | `/api/sessions/:id/files` | File changes with patches |
 | `GET` | `/api/sessions/:id/aggregates` | Tokens, cost estimate, tools, files, redaction rules, counts |
 | `GET` | `/api/sessions/:id/export?format=json\|markdown` | Downloadable export |
+| `GET` | `/api/sessions/:id/compare/:otherId` | Compare two sessions (tokens, cost, tools, files) |
 | `GET` | `/api/search?q=...` | Search event payloads and session titles |
 | `GET` | `/api/stats` | Local totals, sources, top tools |
 | `POST` | `/api/ingest` | Ingest `{ "events": [...] }` (or a bare array) |
