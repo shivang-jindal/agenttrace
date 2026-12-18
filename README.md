@@ -12,13 +12,13 @@ It is a single-developer tool that runs entirely on your machine. No account, no
 ## Features
 
 - **Heterogeneous ingestion** - Claude Code JSONL, OpenCode-style event streams, agent hook payloads, and generic/canonical JSONL, normalized into schema v1 events: `session.start`, `session.end`, `prompt`, `tool.call`, `tool.result`, `file.edit`, `token.usage`, `error`.
-- **Redaction before storage** - provider API keys, GitHub/Slack/Google/AWS tokens, JWTs, bearer tokens, private-key blocks, URL credentials, `*_TOKEN=` style assignments, and email addresses are replaced with typed markers. Counts are stored per event and per session.
+- **Redaction before storage** - provider API keys, GitHub/Slack/Google/AWS tokens, JWTs, bearer tokens, private-key blocks, URL credentials, `*_TOKEN=` style assignments, and email addresses are replaced with typed markers. Counts and the rules that fired are stored per event and per session, and shown in the UI, the CLI and the Markdown export.
 - **SQLite by default** - the server uses Node 24's built-in `node:sqlite` (`DatabaseSync`), with versioned migrations, WAL mode, foreign keys, and per-session sequence numbers. No native SQLite dependency.
-- **Session analytics** - token totals, list-price cost estimates, tool durations (count, total, average, max, errors), file-change totals, and event-type counts.
-- **Replay UI** - filterable session list, tool waterfall with durations and status, token/cost panel, expandable diff viewer, event inspector, JSON/Markdown export buttons, dark and light themes, keyboard-accessible tabs, and responsive layout.
+- **Session analytics** - token totals, list-price cost estimates, tool durations (count, total, average, max, errors), file-change totals, event-type counts, and a per-rule redaction report.
+- **Replay UI** - filterable session list, tool waterfall with durations and status, a Tools tab that ranks the slowest calls and filters by tool/status, token/cost panel, redaction report, expandable diff viewer with a path filter, event inspector, global search across sessions, JSON/Markdown export buttons, dark and light themes, keyboard-accessible tabs, and responsive layout.
 - **CLI for everything** - `import`, `hook`, `serve`, `export`, `list`, and `stats`, with `--db`, `--server`, `--json`, `--dry-run` and `--strict` where they make sense.
-- **Real exports** - session JSON bundles and human-readable Markdown with summary tables, tool stats, diffs, and the full timeline.
-- **Tested** - 113 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
+- **Real exports** - session JSON bundles and human-readable Markdown with summary tables, token and redaction tables, tool stats, diffs, and the full timeline.
+- **Tested** - 153 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
 
 ## Architecture
 
@@ -110,7 +110,7 @@ stats                     Show local totals
 help                      Show help
 ```
 
-Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--json`, `--dry-run`, `--strict`.
+Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--json`, `--dry-run`, `--strict`.
 
 ```bash
 # Import a Claude Code transcript and redact before writing
@@ -142,7 +142,7 @@ The server binds to `127.0.0.1:4318` by default. All responses are JSON unless n
 | `GET` | `/api/sessions/:id/events` | Event timeline (`type`, `actor`, `q`, `limit`, `offset`) |
 | `GET` | `/api/sessions/:id/spans` | Tool-call spans with durations and status |
 | `GET` | `/api/sessions/:id/files` | File changes with patches |
-| `GET` | `/api/sessions/:id/aggregates` | Tokens, cost estimate, tools, files, counts |
+| `GET` | `/api/sessions/:id/aggregates` | Tokens, cost estimate, tools, files, redaction rules, counts |
 | `GET` | `/api/sessions/:id/export?format=json\|markdown` | Downloadable export |
 | `GET` | `/api/search?q=...` | Search event payloads and session titles |
 | `GET` | `/api/stats` | Local totals, sources, top tools |
@@ -152,11 +152,11 @@ The server binds to `127.0.0.1:4318` by default. All responses are JSON unless n
 
 ## Data model
 
-SQLite schema, two migrations:
+SQLite schema, three migrations:
 
 - `schema_migrations` - applied migration versions.
 - `sessions` - one row per agent run: title, source, model, cwd, status, start/end time, event count, token counters, cost estimate, redaction count, file count, tool-call count.
-- `events` - canonical schema v1 events, one JSON payload each, with a per-session `seq`, redaction count, and indexes for timeline/search.
+- `events` - canonical schema v1 events, one JSON payload each, with a per-session `seq`, a redaction count and the per-rule redaction breakdown, and indexes for timeline/search.
 - `spans` - tool calls projected from `tool.call`/`tool.result` pairs: status, start/end, duration, input, output, error.
 - `file_changes` - file edits projected from `file.edit`: path, change kind, additions/deletions, unified diff patch.
 
@@ -169,7 +169,7 @@ AgentTrace is local-first by design:
 - Data is written to `~/.agenttrace/agenttrace.db` (or the path you pass with `--db`). Nothing is uploaded.
 - There is no telemetry, analytics, account system, or cloud sync.
 - The only network surface is the local HTTP server you start explicitly with `serve`/`startServer`; it binds to `127.0.0.1` by default.
-- Redaction runs before persistence in the CLI and again in the API ingest path. Redaction counts are shown in the CLI output, the API, and the session UI.
+- Redaction runs before persistence in the CLI and again in the API ingest path. Redaction counts and the rules that fired are shown in the CLI output, the API, the session UI, and the Markdown export.
 - Exports are plain files written where you ask. Treat the SQLite database and exports as sensitive: they contain your prompts, tool output, file paths, and any secret that redaction did not catch.
 
 Redaction is **pattern-based and best-effort**, not a guarantee. See the limits below.
@@ -181,7 +181,7 @@ Redaction is **pattern-based and best-effort**, not a guarantee. See the limits 
 - **Adapters follow moving targets.** Agent log formats change. Unknown records are skipped with warnings rather than guessed at; OpenCode streaming updates are coalesced, so the timeline is normalized rather than byte-identical to the source.
 - **Cost is an estimate.** It uses a small public list-price table by model family, not your contract or invoice. Cache accounting is approximate; reasoning tokens are treated as a subset of output.
 - **Text is capped.** Prompt and tool text are truncated at 20k characters per field by the adapters; tool output can be large, and there is no blob store.
-- **UI is not virtualized.** The timeline loads up to 500 events and the event tab up to 200 per request. Very large sessions stay responsive but are paged, not fully virtualized.
+- **Lists are paged, not virtualized.** The timeline and event tab load explicit pages with a Load more control, and the spans and file changes for one session are returned in full. Very large sessions stay responsive but are not fully virtualized.
 - **Single writer.** SQLite in WAL mode is excellent for one developer on one machine; it is not a multi-tenant service.
 - **No cloud/team features.** No sync, sharing, hosted replay, or OpenTelemetry export yet.
 - **Node 24 required.** `node:sqlite` and native TS execution are the reasons; older Node versions are not supported.
@@ -192,7 +192,7 @@ Redaction is **pattern-based and best-effort**, not a guarantee. See the limits 
 ```bash
 npm install
 npm run typecheck   # all four packages
-npm test            # shared 44, server 31, client 17, cli 21
+npm test            # shared 51, server 34, client 45, cli 23
 npm run build       # production UI into client/dist
 npm run dev         # API + Vite dev server
 ```
