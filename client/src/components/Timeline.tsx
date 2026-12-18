@@ -4,11 +4,15 @@ import { statusTone } from "../lib/tones.ts";
 import { Badge } from "./Badge.tsx";
 import { EmptyState } from "./StateViews.tsx";
 
-function eventForSpan(span: SpanView, events: EventView[]): EventView | undefined {
-  if (!span.toolCallId) return undefined;
-  return events.find(
-    (event) => (event.type === "tool.call" || event.type === "tool.result") && event.data.toolCallId === span.toolCallId,
-  );
+/** Index tool events by call id once; a naive find per span is O(spans × events). */
+function indexToolEvents(events: EventView[]): Map<string, EventView> {
+  const byCall = new Map<string, EventView>();
+  for (const event of events) {
+    if (event.type !== "tool.call" && event.type !== "tool.result") continue;
+    const callId = event.data.toolCallId;
+    if (!byCall.has(callId)) byCall.set(callId, event);
+  }
+  return byCall;
 }
 
 export function Timeline({
@@ -42,6 +46,7 @@ export function Timeline({
   const min = Math.min(...starts);
   const max = Math.max(...ends, min + 1);
   const range = Math.max(1, max - min);
+  const eventByCall = indexToolEvents(events);
 
   return (
     <section className="timeline" aria-labelledby="timeline-heading">
@@ -63,9 +68,11 @@ export function Timeline({
         {spans.map((span) => {
           const start = Date.parse(span.startedAt);
           const end = span.endedAt ? Date.parse(span.endedAt) : start + (span.durationMs ?? 0);
-          const offset = Number.isFinite(start) ? ((start - min) / range) * 100 : 0;
-          const width = Number.isFinite(end) ? Math.max(1.5, ((end - start) / range) * 100) : 1.5;
-          const event = eventForSpan(span, events);
+          const rawOffset = Number.isFinite(start) ? ((start - min) / range) * 100 : 0;
+          const rawWidth = Number.isFinite(end) ? Math.max(1.5, ((end - start) / range) * 100) : 1.5;
+          const width = Math.min(100, Math.max(1.5, rawWidth));
+          const offset = Math.min(Math.max(0, rawOffset), 100 - width);
+          const event = span.toolCallId ? eventByCall.get(span.toolCallId) : undefined;
           const selected = Boolean(event && event.id === selectedEventId);
           const duration = formatDuration(span.durationMs);
           return (
@@ -74,7 +81,9 @@ export function Timeline({
                 type="button"
                 className={`timeline-row${selected ? " is-selected" : ""}`}
                 aria-pressed={selected}
-                aria-label={`Tool ${span.name}, status ${span.status}, duration ${duration}`}
+                aria-label={`Tool ${span.name}, status ${span.status}, duration ${duration}${event ? "" : ", no matching event"}`}
+                title={event ? undefined : "No matching tool event was stored for this span, so there is nothing to inspect."}
+                disabled={!event}
                 onClick={() => {
                   if (event) onSelectEvent(event);
                 }}
@@ -87,7 +96,7 @@ export function Timeline({
                 <span className="timeline-track" aria-hidden="true">
                   <span
                     className={`timeline-bar timeline-bar-${span.status}`}
-                    style={{ marginLeft: `${Math.min(99, offset)}%`, width: `${Math.min(100, width)}%` }}
+                    style={{ marginLeft: `${offset}%`, width: `${width}%` }}
                   />
                 </span>
                 <span className="timeline-caption">

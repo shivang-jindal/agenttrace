@@ -4,7 +4,7 @@ import type { EventView } from "@agenttrace/shared";
 import { Badge } from "./Badge.tsx";
 
 export function EventInspector({ event }: { event: EventView | null }) {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
   if (!event) {
     return (
@@ -18,10 +18,10 @@ export function EventInspector({ event }: { event: EventView | null }) {
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(JSON.stringify(event, null, 2));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      setCopyState("copied");
+      window.setTimeout(() => setCopyState("idle"), 1500);
     } catch {
-      setCopied(false);
+      setCopyState("failed");
     }
   };
 
@@ -71,7 +71,7 @@ export function EventInspector({ event }: { event: EventView | null }) {
         <code>{JSON.stringify(event.data, null, 2)}</code>
       </pre>
       <button type="button" className="btn btn-secondary btn-small" onClick={() => void copy()}>
-        {copied ? "Copied" : "Copy event JSON"}
+        {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy event JSON"}
       </button>
     </aside>
   );

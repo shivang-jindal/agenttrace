@@ -8,5 +8,8 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
     css: false,
+    // Each jsdom environment costs real memory. Capping the pool keeps the
+    // suite stable on laptops and small CI runners instead of thrashing.
+    maxWorkers: 4,
   },
 });

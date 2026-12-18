@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { EventInspector } from "../src/components/EventInspector.tsx";
 import { promptEvent } from "./fixtures.ts";
 
@@ -27,5 +28,30 @@ describe("EventInspector", () => {
     expect(screen.getByText("2 value(s) were redacted before this event was stored:")).toBeTruthy();
     expect(screen.getByText("Email address")).toBeTruthy();
     expect(screen.getByText("×2")).toBeTruthy();
+  });
+
+  it("confirms a successful copy", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<EventInspector event={promptEvent} />);
+    await user.click(screen.getByRole("button", { name: "Copy event JSON" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("hello world"));
+  });
+
+  it("reports a failed copy instead of pretending it worked", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: vi.fn(async () => {
+          throw new Error("denied");
+        }),
+      },
+      configurable: true,
+    });
+    render(<EventInspector event={promptEvent} />);
+    await user.click(screen.getByRole("button", { name: "Copy event JSON" }));
+    expect(await screen.findByRole("button", { name: "Copy failed" })).toBeTruthy();
   });
 });

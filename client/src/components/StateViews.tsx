@@ -32,3 +32,28 @@ export function EmptyState({ title, body, action }: { title: string; body?: stri
     </div>
   );
 }
+
+/**
+ * Explicit pager for capped lists. It disappears once everything is shown,
+ * so a list never silently truncates.
+ */
+export function LoadMore({
+  shown,
+  total,
+  loading,
+  onLoad,
+}: {
+  shown: number;
+  total: number;
+  loading: boolean;
+  onLoad: () => void;
+}) {
+  if (shown >= total) return null;
+  return (
+    <div className="load-more">
+      <button type="button" className="btn btn-secondary btn-small" disabled={loading} onClick={onLoad}>
+        {loading ? "Loading…" : `Load more (${shown} of ${total})`}
+      </button>
+    </div>
+  );
+}
