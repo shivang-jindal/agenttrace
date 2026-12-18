@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App.tsx";
-import { aggregates, file, promptEvent, session, span, toolCallEvent } from "./fixtures.ts";
+import { aggregates, file, promptEvent, session, span, stats, toolCallEvent } from "./fixtures.ts";
 
 function jsonResponse(body: unknown): Response {
   return { ok: true, status: 200, json: async () => body } as Response;
@@ -23,6 +23,7 @@ describe("App", () => {
         if (url.includes("/events")) return jsonResponse(eventsPage);
         if (url.includes("/spans")) return jsonResponse(spansPage);
         if (url.includes("/files")) return jsonResponse(filesPage);
+        if (url.includes("/api/stats")) return jsonResponse(stats);
         if (/\/api\/sessions\/ses_1$/.test(url)) return jsonResponse(detail);
         if (url.includes("/api/sessions")) return jsonResponse(sessionPage);
         throw new Error(`unexpected fetch: ${url}`);

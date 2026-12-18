@@ -1,5 +1,4 @@
 import type {
-  Aggregates,
   EventType,
   EventView,
   FileChangeView,
@@ -78,10 +77,6 @@ export function getSpans(id: string, signal?: AbortSignal): Promise<{ items: Spa
 
 export function getFiles(id: string, signal?: AbortSignal): Promise<{ items: FileChangeView[] }> {
   return request(`/api/sessions/${encodeURIComponent(id)}/files`, signal);
-}
-
-export function getAggregates(id: string, signal?: AbortSignal): Promise<Aggregates> {
-  return request(`/api/sessions/${encodeURIComponent(id)}/aggregates`, signal);
 }
 
 export function searchEvents(q: string, signal?: AbortSignal): Promise<Paginated<SearchHit>> {

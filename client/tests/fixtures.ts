@@ -5,6 +5,7 @@ import type {
   FileChangeView,
   SessionSummary,
   SpanView,
+  StatsView,
   TokenTotals,
   ToolStat,
 } from "@agenttrace/shared";
@@ -128,4 +129,19 @@ export const file: FileChangeView = {
   deletions: 1,
   patch: "@@ -1,2 +1,2 @@\n-old line\n+new line\n context",
   ts: "2026-01-02T03:00:03.000Z",
+};
+
+export const stats: StatsView = {
+  sessions: 2,
+  events: 9,
+  tokens: 3400,
+  costUsd: 1.75,
+  sources: [
+    { source: "opencode", sessions: 1 },
+    { source: "claude-code", sessions: 1 },
+  ],
+  tools: [
+    { name: "Edit", calls: 3 },
+    { name: "Bash", calls: 1 },
+  ],
 };

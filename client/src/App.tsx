@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { listSessions } from "./api.ts";
+import { GlobalSearch } from "./components/GlobalSearch.tsx";
 import { SessionDetail } from "./components/SessionDetail.tsx";
 import { SessionFilters } from "./components/SessionFilters.tsx";
 import { SessionList } from "./components/SessionList.tsx";
+import { StatsFooter } from "./components/StatsFooter.tsx";
 import { ErrorState, Loading } from "./components/StateViews.tsx";
 import { ThemeToggle } from "./components/ThemeToggle.tsx";
 import { Welcome } from "./components/Welcome.tsx";
@@ -40,6 +42,7 @@ export default function App() {
           <span className="brand-tagline">flight recorder for AI coding agents</span>
         </div>
         <div className="topbar-actions">
+          <GlobalSearch onOpenSession={setSelectedId} />
           <span className="local-pill" title="All data stays on this machine">
             local-first
           </span>
@@ -61,6 +64,7 @@ export default function App() {
               <SessionList sessions={sessions.data.items} selectedId={selectedId} onSelect={setSelectedId} />
             ) : null}
           </div>
+          <StatsFooter />
         </aside>
 
         <main id="main" className="main" tabIndex={-1}>
