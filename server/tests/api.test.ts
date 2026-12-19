@@ -62,6 +62,13 @@ describe("HTTP API", () => {
     const events = (await (await fetch(`${base}/api/sessions/ses_api/events?type=prompt`)).json()) as { total: number };
     expect(events.total).toBe(1);
 
+    const after = (await (await fetch(`${base}/api/sessions/ses_api/events?after=5`)).json()) as {
+      total: number;
+      items: Array<{ seq: number }>;
+    };
+    expect(after.total).toBe(2);
+    expect(after.items.map((event) => event.seq)).toEqual([6, 7]);
+
     const spans = (await (await fetch(`${base}/api/sessions/ses_api/spans`)).json()) as { items: unknown[] };
     expect(spans.items).toHaveLength(1);
 

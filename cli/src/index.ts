@@ -11,6 +11,7 @@ import { runList } from "./commands/list.ts";
 import { runPricing } from "./commands/pricing.ts";
 import { runServe } from "./commands/serve.ts";
 import { runStats } from "./commands/stats.ts";
+import { runTail } from "./commands/tail.ts";
 import { CliError } from "./errors.ts";
 import { defaultIo } from "./io.ts";
 import type { CliIo } from "./io.ts";
@@ -30,6 +31,7 @@ Commands:
   diff <a> <b>              Compare two sessions: tokens, cost, tools, files
   list                      List stored sessions
   pricing                   Show effective model prices (--model to resolve one)
+  tail <session-id>         Follow a session and print new events as they arrive
   stats                     Show local totals
   help                      Show this help
 
@@ -81,6 +83,8 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
         return runList(parsed.flags, io);
       case "pricing":
         return runPricing(parsed.flags, io);
+      case "tail":
+        return await runTail(parsed.positionals, parsed.flags, io);
       case "stats":
         return runStats(parsed.flags, io);
       default:

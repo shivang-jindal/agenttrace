@@ -16,11 +16,12 @@ It is a single-developer tool that runs entirely on your machine. No account, no
 - **SQLite by default** - the server uses Node 24's built-in `node:sqlite` (`DatabaseSync`), with versioned migrations, WAL mode, foreign keys, and per-session sequence numbers. No native SQLite dependency.
 - **Session analytics** - token totals, list-price cost estimates, tool durations (count, total, average, max, errors), file-change totals, event-type counts, and a per-rule redaction report.
 - **Session comparison** - `agenttrace diff <a> <b>` (and `GET /api/sessions/:id/compare/:otherId`) lines up two runs: tokens, cost, duration, per-tool time and the files each one touched, as Markdown or JSON.
+- **Live tail** - `agenttrace tail <session-id>` follows a session from the local database or a running server, printing new events as they arrive and stopping at `session.end`; `--after`, `--interval`, `--once` and `--json` control it.
 - **Pricing overrides** - correct a model's list price without editing the source: `--pricing pricing.json` (or `$AGENTTRACE_PRICING`) adds rules that are matched before the built-in table, and `agenttrace pricing` shows the effective table or resolves one model.
 - **Replay UI** - filterable session list, tool waterfall with durations and status, a Tools tab that ranks the slowest calls and filters by tool/status, token/cost panel, redaction report, expandable diff viewer with a path filter, event inspector, global search across sessions, JSON/Markdown export buttons, dark and light themes, keyboard-accessible tabs, and responsive layout.
 - **CLI for everything** - `import`, `hook`, `serve`, `export`, `list`, and `stats`, with `--db`, `--server`, `--json`, `--dry-run` and `--strict` where they make sense.
 - **Real exports** - session JSON bundles, human-readable Markdown with summary tables, token and redaction tables, tool stats, diffs, and the full timeline, and a self-contained HTML page for sharing (inline styles, no scripts, no external requests) with `--no-prompts`, `--no-tool-details` and `--no-patches` to trim what it shows.
-- **Tested** - 176 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
+- **Tested** - 182 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
 
 ## Architecture
 
@@ -110,11 +111,12 @@ export <session-id>       Export a session as JSON, Markdown or HTML
 diff <a> <b>              Compare two sessions: tokens, cost, tools, files
 list                      List stored sessions
 pricing                   Show effective model prices, or resolve one with --model
+tail <session-id>         Follow a session and print new events as they arrive
 stats                     Show local totals
 help                      Show help
 ```
 
-Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `diff`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--pricing <file>` (extra model price rules; also `$AGENTTRACE_PRICING`), `--json`, `--dry-run`, `--strict`.
+Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `diff`, `tail`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--pricing <file>` (extra model price rules; also `$AGENTTRACE_PRICING`), `--json`, `--dry-run`, `--strict`. `tail` also takes `--after <seq>`, `--interval <ms>` and `--once`.
 
 ```bash
 # Import a Claude Code transcript and redact before writing
@@ -188,6 +190,20 @@ npx agenttrace export ses_123 --format html --no-prompts --no-tool-details --no-
 The same page is served by the API: `GET /api/sessions/:id/export?format=html`
 (optionally `prompts=false`, `toolDetails=false`, `patches=false`).
 
+### Tail a running session
+
+`tail` follows one session and prints each new event once, in sequence order:
+
+```bash
+npx agenttrace tail ses_123                 # follow until session.end
+npx agenttrace tail ses_123 --after 42      # start after a sequence number
+npx agenttrace tail ses_123 --once --json   # one page, one JSON object per line
+npx agenttrace tail ses_123 --server http://127.0.0.1:4318
+```
+
+It polls every second by default (`--interval <ms>`), exits at `session.end` or
+after `--once`, and never rewrites or deletes anything.
+
 The hook command exits `0` on bad input unless `--strict` is passed, so a malformed log cannot break the agent that invoked it. It writes status to stderr only.
 
 ## HTTP API
@@ -200,7 +216,7 @@ The server binds to `127.0.0.1:4318` by default. All responses are JSON unless n
 | `GET` | `/api/sessions` | List/filter sessions (`q`, `source`, `status`, `from`, `to`, `sort`, `limit`, `offset`) |
 | `GET` | `/api/sessions/:id` | Session summary plus aggregates |
 | `DELETE` | `/api/sessions/:id` | Delete a session and cascade its events |
-| `GET` | `/api/sessions/:id/events` | Event timeline (`type`, `actor`, `q`, `limit`, `offset`) |
+| `GET` | `/api/sessions/:id/events` | Event timeline (`type`, `actor`, `q`, `after`, `limit`, `offset`) |
 | `GET` | `/api/sessions/:id/spans` | Tool-call spans with durations and status |
 | `GET` | `/api/sessions/:id/files` | File changes with patches |
 | `GET` | `/api/sessions/:id/aggregates` | Tokens, cost estimate, tools, files, redaction rules, counts |
@@ -254,7 +270,7 @@ Redaction is **pattern-based and best-effort**, not a guarantee. See the limits 
 ```bash
 npm install
 npm run typecheck   # all four packages
-npm test            # shared 64, server 37, client 45, cli 30
+npm test            # shared 64, server 37, client 45, cli 36
 npm run build       # production UI into client/dist
 npm run dev         # API + Vite dev server
 ```

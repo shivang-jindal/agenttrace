@@ -7,6 +7,8 @@ export interface ListEventsFilter {
   type?: EventType;
   actor?: string;
   q?: string;
+  /** Only events with a sequence number greater than this. */
+  after?: number;
   limit: number;
   offset: number;
 }
@@ -45,6 +47,10 @@ export function listEvents(db: Db, sessionId: string, filter: ListEventsFilter):
     const like = `%${escapeLike(filter.q)}%`;
     where.push("(data_json LIKE ? ESCAPE '\\' OR COALESCE(meta_json, '') LIKE ? ESCAPE '\\')");
     params.push(like, like);
+  }
+  if (filter.after !== undefined) {
+    where.push("seq > ?");
+    params.push(filter.after);
   }
   const whereSql = `WHERE ${where.join(" AND ")}`;
   const total = integer(get(db, `SELECT COUNT(*) AS n FROM events ${whereSql}`, ...params)?.n);

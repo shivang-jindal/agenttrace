@@ -73,11 +73,13 @@ export function sessionsRouter(db: Db): Router {
   router.get("/:id/events", (req, res) => {
     const id = param(req, "id");
     requireSession(db, id);
+    const after = queryInt(req.query.after, { name: "after", min: 0, max: 1_000_000_000, default: 0 });
     res.json(
       listEvents(db, id, {
         type: queryEnum(req.query.type, EVENT_TYPES, "type"),
         actor: queryEnum(req.query.actor, ACTORS, "actor"),
         q: queryString(req.query.q),
+        after: after > 0 ? after : undefined,
         limit: queryInt(req.query.limit, { name: "limit", min: 1, max: 500, default: 100 }),
         offset: queryInt(req.query.offset, { name: "offset", min: 0, max: 1_000_000, default: 0 }),
       }),

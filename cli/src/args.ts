@@ -22,6 +22,7 @@ const BOOLEAN_FLAGS = new Set([
   "no-prompts",
   "no-tool-details",
   "no-patches",
+  "once",
   "open",
 ]);
 
