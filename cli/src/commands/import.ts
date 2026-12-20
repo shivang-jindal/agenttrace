@@ -4,9 +4,11 @@ import type { ModelPrice, RedactionHit, Source, SourceFormat } from "@agenttrace
 import type { Flags } from "../args.ts";
 import { flagBool, flagString } from "../args.ts";
 import { resolveDbPath } from "../config.ts";
+import { decryptText, isEncrypted } from "../crypto.ts";
 import { CliError } from "../errors.ts";
 import { formatFromFlag } from "../formats.ts";
 import type { CliIo } from "../io.ts";
+import { requirePassphrase } from "../passphrase.ts";
 import { resolvePricing } from "../pricing.ts";
 import { persistEvents } from "../store.ts";
 
@@ -86,12 +88,22 @@ export async function importLogText(text: string, options: ImportOptions): Promi
   };
 }
 
+/** Read an import file, transparently decrypting an encrypted one. */
+function importText(data: Buffer): string {
+  if (!isEncrypted(data)) return data.toString("utf8");
+  try {
+    return decryptText(data, requirePassphrase());
+  } catch (error) {
+    throw new CliError(`cannot decrypt import file: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export async function runImport(positionals: string[], flags: Flags, io: CliIo): Promise<number> {
   const file = positionals[0];
   if (!file) {
     throw new CliError("usage: agenttrace import <file.jsonl | -> [--source auto|opencode|claude-code|generic|hook] [--db path] [--server url] [--dry-run] [--json]");
   }
-  const text = file === "-" ? await io.readStdin() : await readFile(file, "utf8");
+  const text = file === "-" ? await io.readStdin() : importText(await readFile(file));
   const summary = await importLogText(text, {
     dbPath: resolveDbPath(flags),
     server: flagString(flags, "server"),

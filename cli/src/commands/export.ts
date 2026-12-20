@@ -3,11 +3,13 @@ import { buildExportBundle, openDatabase } from "@agenttrace/server";
 import { renderSessionHtml, renderSessionJson, renderSessionMarkdown } from "@agenttrace/shared";
 import type { ShareOptions } from "@agenttrace/shared";
 import type { Flags } from "../args.ts";
-import { flagString } from "../args.ts";
+import { flagBool, flagString } from "../args.ts";
 import { resolveDbPath } from "../config.ts";
+import { encryptText } from "../crypto.ts";
 import { CliError } from "../errors.ts";
 import { fetchText, joinUrl } from "../http.ts";
 import type { CliIo } from "../io.ts";
+import { requirePassphrase } from "../passphrase.ts";
 
 export type ExportFormat = "json" | "markdown" | "html";
 
@@ -54,9 +56,12 @@ export async function runExport(positionals: string[], flags: Flags, io: CliIo):
   const sessionId = positionals[0];
   if (!sessionId) {
     throw new CliError(
-      "usage: agenttrace export <session-id> [--format json|markdown|html] [--out file] [--db path] [--server url] [--no-prompts] [--no-tool-details] [--no-patches]",
+      "usage: agenttrace export <session-id> [--format json|markdown|html] [--out file] [--encrypt] [--db path] [--server url] [--no-prompts] [--no-tool-details] [--no-patches]",
     );
   }
+  const out = flagString(flags, "out");
+  const encrypt = flagBool(flags, "encrypt");
+  if (encrypt && !out) throw new CliError("--encrypt needs --out <file>: an encrypted export has nowhere else to go");
   const content = await exportSessionContent({
     sessionId,
     dbPath: resolveDbPath(flags),
@@ -68,10 +73,14 @@ export async function runExport(positionals: string[], flags: Flags, io: CliIo):
       includePatches: flags["no-patches"] !== true,
     },
   });
-  const out = flagString(flags, "out");
   if (out) {
-    await writeFile(out, content, "utf8");
-    io.stdout(`wrote ${out}`);
+    if (encrypt) {
+      await writeFile(out, encryptText(content, requirePassphrase()));
+      io.stdout(`wrote ${out} (encrypted)`);
+    } else {
+      await writeFile(out, content, "utf8");
+      io.stdout(`wrote ${out}`);
+    }
   } else {
     io.stdout(content);
   }

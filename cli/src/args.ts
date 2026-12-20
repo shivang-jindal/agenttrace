@@ -24,6 +24,8 @@ const BOOLEAN_FLAGS = new Set([
   "no-patches",
   "once",
   "open",
+  "encrypt",
+  "yes",
 ]);
 
 export function parseArgs(argv: string[]): ParsedArgs {

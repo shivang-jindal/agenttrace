@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "./args.ts";
 import { runDiff } from "./commands/diff.ts";
+import { runEncrypt } from "./commands/encrypt.ts";
 import { runExport } from "./commands/export.ts";
 import { runHook } from "./commands/hook.ts";
 import { runImport } from "./commands/import.ts";
@@ -28,6 +29,8 @@ Commands:
   hook                      Read one JSON event from stdin (for agent hooks)
   serve                     Start the API and the built UI
   export <session-id>       Export a session as JSON, Markdown or HTML
+  encrypt <file> [--yes]    Encrypt a file at rest (original kept as <file>.bak)
+  decrypt <file> [--yes]    Convert an encrypted file back to plaintext
   diff <a> <b>              Compare two sessions: tokens, cost, tools, files
   list                      List stored sessions
   pricing                   Show effective model prices (--model to resolve one)
@@ -43,14 +46,23 @@ Common options:
   --json            Machine-readable output
   --dry-run         Parse and redact without writing (import)
   --strict          Hook exits non-zero on bad input
+  --encrypt         Encrypt the output (export; needs --out and NEX_AGENTTRACE_PASSPHRASE)
   -h, --help        Show help
   -v, --version     Show version
+
+Encryption:
+  Set NEX_AGENTTRACE_PASSPHRASE to encrypt files at rest (AES-256-GCM,
+  scrypt key derivation). Encrypted files start with a NEXENC1 header and
+  are decrypted transparently by import. The SQLite database is not
+  encrypted - use full-disk encryption for it.
 
 Examples:
   agenttrace import ~/.claude/projects/demo.jsonl
   cat event.json | agenttrace hook
   agenttrace serve --port 4318
   agenttrace export ses_123 --format markdown --out session.md
+  agenttrace export ses_123 --format json --out session.json.enc --encrypt
+  agenttrace encrypt notes.jsonl --yes
 `;
 }
 
@@ -76,6 +88,10 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
         return await runServe(parsed.flags, io);
       case "export":
         return await runExport(parsed.positionals, parsed.flags, io);
+      case "encrypt":
+        return await runEncrypt(parsed.positionals, parsed.flags, io, "encrypt");
+      case "decrypt":
+        return await runEncrypt(parsed.positionals, parsed.flags, io, "decrypt");
       case "diff":
         return await runDiff(parsed.positionals, parsed.flags, io);
       case "list":
