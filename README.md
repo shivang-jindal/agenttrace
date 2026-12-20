@@ -21,7 +21,8 @@ It is a single-developer tool that runs entirely on your machine. No account, no
 - **Replay UI** - filterable session list, tool waterfall with durations and status, a Tools tab that ranks the slowest calls and filters by tool/status, token/cost panel, redaction report, expandable diff viewer with a path filter, event inspector, global search across sessions, JSON/Markdown export buttons, dark and light themes, keyboard-accessible tabs, and responsive layout.
 - **CLI for everything** - `import`, `hook`, `serve`, `export`, `list`, and `stats`, with `--db`, `--server`, `--json`, `--dry-run` and `--strict` where they make sense.
 - **Real exports** - session JSON bundles, human-readable Markdown with summary tables, token and redaction tables, tool stats, diffs, and the full timeline, and a self-contained HTML page for sharing (inline styles, no scripts, no external requests) with `--no-prompts`, `--no-tool-details` and `--no-patches` to trim what it shows.
-- **Tested** - 182 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
+- **Optional encryption at rest** - `export --encrypt` and `encrypt`/`decrypt` wrap files in AES-256-GCM (scrypt from `NEX_AGENTTRACE_PASSPHRASE`); `import` decrypts them transparently.
+- **Tested** - 193 automated tests across domain logic, SQLite storage, HTTP API, CLI and React components.
 
 ## Architecture
 
@@ -108,6 +109,8 @@ import <file.jsonl | ->   Normalize and store an agent log
 hook                      Read one JSON event from stdin (for agent hooks)
 serve                     Start the API and the built UI
 export <session-id>       Export a session as JSON, Markdown or HTML
+encrypt <file> [--yes]    Encrypt a file at rest (original kept as <file>.bak)
+decrypt <file> [--yes]    Convert an encrypted file back to plaintext
 diff <a> <b>              Compare two sessions: tokens, cost, tools, files
 list                      List stored sessions
 pricing                   Show effective model prices, or resolve one with --model
@@ -116,7 +119,7 @@ stats                     Show local totals
 help                      Show help
 ```
 
-Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `diff`, `tail`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--pricing <file>` (extra model price rules; also `$AGENTTRACE_PRICING`), `--json`, `--dry-run`, `--strict`. `tail` also takes `--after <seq>`, `--interval <ms>` and `--once`.
+Common flags: `--db <path>` (default `~/.agenttrace/agenttrace.db` or `$AGENTTRACE_DB`), `--server <url>` (use a running server instead of the local DB; honored by `import`, `export`, `diff`, `tail`, `list`, `stats` and `hook`), `--source <fmt>` (`auto`, `opencode`, `claude-code`, `generic`, `hook`, `canonical`), `--pricing <file>` (extra model price rules; also `$AGENTTRACE_PRICING`), `--json`, `--dry-run`, `--strict`, `--encrypt` (export). `tail` also takes `--after <seq>`, `--interval <ms>` and `--once`.
 
 ```bash
 # Import a Claude Code transcript and redact before writing
@@ -248,9 +251,38 @@ AgentTrace is local-first by design:
 - There is no telemetry, analytics, account system, or cloud sync.
 - The only network surface is the local HTTP server you start explicitly with `serve`/`startServer`; it binds to `127.0.0.1` by default.
 - Redaction runs before persistence in the CLI and again in the API ingest path. Redaction counts and the rules that fired are shown in the CLI output, the API, the session UI, and the Markdown export.
-- Exports are plain files written where you ask. Treat the SQLite database and exports as sensitive: they contain your prompts, tool output, file paths, and any secret that redaction did not catch.
+- Exports are plain files written where you ask, unless you pass `--encrypt` (see [Encryption at rest](#encryption-at-rest)). Treat the SQLite database and plaintext exports as sensitive: they contain your prompts, tool output, file paths, and any secret that redaction did not catch.
 
 Redaction is **pattern-based and best-effort**, not a guarantee. See the limits below.
+
+## Encryption at rest
+
+Exports and other files can be encrypted with AES-256-GCM, keyed from a passphrase via scrypt. Set `NEX_AGENTTRACE_PASSPHRASE` (or type it at the prompt when running in a terminal):
+
+```bash
+export NEX_AGENTTRACE_PASSPHRASE="a long passphrase"
+
+# Encrypt an export as it is written
+npx agenttrace export ses_123 --format json --out session.json.enc --encrypt
+
+# Encrypt (or decrypt) an existing file; the original is kept as <file>.bak
+npx agenttrace encrypt session.jsonl --yes
+npx agenttrace decrypt session.json.enc --yes
+
+# import detects an encrypted log and decrypts it
+npx agenttrace import session.jsonl
+```
+
+Encrypted files start with a `NEXENC1` header, so they are recognisable and never parsed as plaintext. A wrong passphrase or a modified file fails the GCM authentication check and the command errors out - there is no silent fallback. `encrypt`/`decrypt` ask for confirmation (unless `--yes`), keep the original as `.bak` and never delete or overwrite an existing `.bak`.
+
+Honest limits:
+
+- **The SQLite database is not encrypted by this.** SQLite needs random access and a WAL, so a whole-file cipher cannot wrap it while it is open. Use full-disk encryption (BitLocker, FileVault, LUKS) for `agenttrace.db`.
+- It protects a stolen file (a backup, a synced folder, a shared export). It does not protect a compromised machine: while a command runs, the passphrase and the decrypted content are in memory.
+- The passphrase is not stored anywhere. Lose it and the file is gone - there is no recovery.
+- The `.bak` left by `encrypt` holds the original; delete it once you are satisfied.
+- `import -` (stdin) is plaintext only; encrypted logs must come from a file.
+
 
 ## Limits
 
@@ -270,7 +302,7 @@ Redaction is **pattern-based and best-effort**, not a guarantee. See the limits 
 ```bash
 npm install
 npm run typecheck   # all four packages
-npm test            # shared 64, server 37, client 45, cli 36
+npm test            # shared 64, server 37, client 45, cli 47
 npm run build       # production UI into client/dist
 npm run dev         # API + Vite dev server
 ```
